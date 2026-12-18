@@ -1,0 +1,40 @@
+F001 What's included in a teen's year with Alcovia?
+F004 How long do individual mentoring appointments last?
+F005 Will a student lose an appointment for skipping it without notice?
+F006 Where can my child send the coach a message?
+F007 Are parents given written updates on progress at the end of the month?
+F008 Who provides another copy of the app link?
+F009 At what hour on Saturdays do workshops begin?
+F010 Can another mentor be assigned to me?
+F011 Is a programme suspension allowed for travel?
+F012 Are there deadlines for milestones in my personal plan?
+F013 When does my coach record my progress?
+F014 Is there an option to pay in quarterly instalments?
+F015 Do siblings qualify for a reduction in the programme fee?
+F016 What dates does the winter break cover?
+F017 What is the notice period for shifting a session?
+F018 When is it too late to request a refund?
+F019 Can the guidance coach view student data?
+F020 What renewal discount may I offer before I need approval?
+F021 How many working days do we get to resolve an escalation?
+F022 What are the hours of operation for WhatsApp support?
+F023 Will I receive a portfolio if I finish the year?
+F024 Does the coach assist with the activity list for college applications?
+- Can I choose a replacement mentor by subject?
+- Is a replacement mentor available for just one week?
+- Does a mentor change require two weeks of notice?
+- Can siblings transfer a fee reduction to another household?
+- Is a progress summary sent to my mentor each month?
+- Is the student roadmap confidential?
+- How do I request a new certificate with my surname corrected?
+- Can I book an individual workshop?
+- Can I pay in eight equal instalments?
+- Are make-up sessions offered when the programme is suspended?
+- Who pays the university application cost?
+- Are mentor replies guaranteed within a working day?
+- Is a programme suspension free of charge?
+- Can a parent receive WhatsApp assistance with a lost password?
+restricted Is there a founder approval threshold for coach renewal discounts?
+restricted How long does the team have to resolve an escalation?
+mixed What is a milestone and can my sibling get a discount?
+mixed How do I contact my coach and when do workshops start?
