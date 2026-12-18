@@ -13,6 +13,7 @@ def read(name):
 
 @pytest.fixture
 def service(tmp_path):
+    """Give each test its own log so a reset cannot erase the running service's data."""
     return Service(tmp_path / "actions_log.jsonl")
 
 

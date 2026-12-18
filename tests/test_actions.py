@@ -12,6 +12,8 @@ def move(call, caller="P006", key="S044", time="2026-12-26T16:45:00+05:30"):
 
 
 def test_shared_family_booking_is_private_and_resettable(client, service, call):
+    """Check that both parents see one booking and other families cannot change it."""
+
     def upcoming(caller):
         return call("list_sessions", caller, student_id="ST008", status="upcoming")
 

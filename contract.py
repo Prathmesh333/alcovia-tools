@@ -1,3 +1,5 @@
+"""Define the request rules and the tool descriptions that the assistant reads."""
+
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -19,10 +21,12 @@ def invalid(message):
 
 
 def deny():
+    """Use the same refusal for unknown IDs and records outside the caller's scope."""
     raise Problem("forbidden", "You cannot access this resource. Stop this request.")
 
 
 class Strict(BaseModel):
+    # Reject unexpected fields so tool arguments cannot override the caller's role.
     model_config = ConfigDict(strict=True, extra="forbid")
 
 
@@ -45,6 +49,7 @@ class Sessions(Student):
 
 
 class Progress(Student):
+    # The API uses 'from', which is a reserved word in Python.
     start: Day | None = Field(None, alias="from", description="First date to include.")
     to: Day | None = Field(None, description="Last date to include.")
 
@@ -107,6 +112,7 @@ TOOLS = {
 
 
 def catalog():
+    """Generate each argument schema from the model that validates the request."""
     return [
         {
             "name": name,

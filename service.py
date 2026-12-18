@@ -1,3 +1,5 @@
+"""Check access, read student records and record changes to shared bookings."""
+
 import json
 import os
 from collections import Counter, defaultdict
@@ -16,21 +18,25 @@ MONTHLY_LIMIT = 3
 
 
 def fields(row, names):
+    """Copy only the fields that the tool can return."""
     return {key: row[key] for key in names.split()}
 
 
 def public_session(row):
+    """Use the family summary for every role. Never substitute an internal note."""
     return fields(
         row, "session_id student_id type mentor_name start duration_min status"
     ) | {"summary": row["summary_for_family"] or None}
 
 
 def interval(row):
+    """Calculate the end from the actual duration of this session."""
     start = datetime.fromisoformat(row["start"])
     return start, start + timedelta(minutes=row["duration_min"])
 
 
 def roadmap(row):
+    """Keep the recorded milestone status even when a later progress entry differs."""
     goals = []
     for goal in row["goals"]:
         milestones = [
@@ -41,11 +47,15 @@ def roadmap(row):
 
 
 def clean_name(name):
+    """Ignore case and extra spaces during search. Preserve the name for display."""
     return " ".join(name.casefold().split())
 
 
 class Service:
+    """Keep one shared schedule and one action log for a single server process."""
+
     def __init__(self, log, data=DATA):
+        """Index the original records, then replay changes from previous runs."""
         self.lock = Lock()
         self.log = log
 
@@ -56,6 +66,7 @@ class Service:
         self.zone = ZoneInfo(meta["timezone"])
         self.now = datetime.fromisoformat(meta["now"]).astimezone(self.zone)
         self.students = {s["student_id"]: s for s in read("students")}
+        # A parent or coach needs a matching link in both records.
         self.scope = {("teen", sid): {sid} for sid in self.students}
         for role, roster in (("parent", "parents"), ("coach", "coaches")):
             for person in read(roster):
@@ -75,6 +86,7 @@ class Service:
         self.entries = defaultdict(list)
         for item in read("progress_logs"):
             entry = fields(item, "log_id student_id date text")
+            # L010 uses a lowercase ID. Correct only the stored reference.
             sid = entry["student_id"] = entry["student_id"].upper()
             if "/" in entry["date"]:
                 entry["date"] = (
@@ -94,6 +106,7 @@ class Service:
             row["start"] = (
                 datetime.fromisoformat(row["start"]).astimezone(self.zone).isoformat()
             )
+            # S057 appears twice. Only identical records can share a session ID.
             if self.original.setdefault(key, row) != row:
                 raise ValueError("The source contains conflicting session records.")
             self.by_student[row["student_id"]].add(key)
@@ -110,18 +123,21 @@ class Service:
                     self.apply(json.loads(line))
 
     def reset(self):
+        """Restore the original schedule and clear all actions and move counts."""
         with self.lock:
             self.log.write_bytes(b"")
             self.sessions = self.original.copy()
             self.moves.clear()
 
     def apply(self, event):
+        """Update the schedule and quota without writing the event a second time."""
         if event["tool"] == "reschedule_session":
             key = event["args"]["session_id"]
             self.sessions[key] = self.sessions[key] | {"start": event["new_start"]}
             self.moves[event["student_id"], event["timestamp"][:7]] += 1
 
     def append(self, event):
+        """Save one event before the service reports success."""
         payload = (json.dumps(event, allow_nan=False) + "\n").encode()
         with self.log.open("ab", buffering=0) as stream:
             offset = stream.tell()
@@ -130,10 +146,12 @@ class Service:
                     raise OSError("The action log is incomplete.")
                 os.fsync(stream.fileno())
             except OSError:
+                # Remove a partial write so the next startup can replay earlier events.
                 stream.truncate(offset)
                 raise
 
     def call(self, name, call):
+        """Check the caller and arguments before dispatching a tool request."""
         scope = self.scope.get((call.role, call.caller_id))
         if scope is None:
             deny()
@@ -155,6 +173,7 @@ class Service:
         # Check ownership before the caller can learn the session status or availability.
         with self.lock:
             if name == "reschedule_session":
+                # Derive the student ID from the stored booking.
                 sid = self.sessions.get(args.session_id, {}).get("student_id")
             else:
                 sid = args.student_id
@@ -181,10 +200,12 @@ class Service:
             return self.action(name, call, sid, args)
 
     def list_sessions(self, sid, status):
+        """Sort by start time. Include cancellations only when no filter applies."""
         result = []
         for key in self.by_student[sid]:
             row = self.sessions[key]
             start, _ = interval(row)
+            # S006 still says scheduled even though its start time has passed.
             if status == "upcoming" and (
                 row["status"] != "scheduled" or start <= self.now
             ):
@@ -200,6 +221,7 @@ class Service:
         }
 
     def action(self, name, call, sid, args):
+        """Prepare one authorized change while the caller holds the schedule lock."""
         event = {
             "tool": name,
             "timestamp": self.now.isoformat(),
@@ -229,25 +251,30 @@ class Service:
                 "feedback": {"feedback_id": "FB-" + uuid4().hex, "student_id": sid}
             }
             event.update(result)
+        # A failed log write must leave the booking and monthly count unchanged.
         self.append(event)
         self.apply(event)
         return result
 
     def move(self, row, value):
+        """Check the new time and return a copy of the booking."""
         sid = row["student_id"]
         if self.students[sid]["status"] != "active":
             deny()
         current, _ = interval(row)
         if row["status"] != "scheduled" or current <= self.now:
             invalid("Select a future scheduled session.")
+        # We apply the notice period in F017 to the current start time.
         if current - self.now < NOTICE:
             invalid("You must give at least 12 hours of notice.")
+        # All callers share the student's quota for the month of the request.
         if self.moves[sid, self.now.strftime("%Y-%m")] >= MONTHLY_LIMIT:
             invalid("The student has used all three changes for this month.")
         start = datetime.fromisoformat(value).astimezone(self.zone)
         end = start + timedelta(minutes=row["duration_min"])
         if start <= self.now or start == current:
             invalid("Select a different time in the future.")
+        # A session may end exactly when the winter break starts.
         for day in (start, end - timedelta(microseconds=1)):
             if (day.month, day.day) >= (12, 30) or (day.month, day.day) <= (1, 3):
                 invalid("The winter break runs from December 30 through January 3.")
@@ -256,6 +283,7 @@ class Service:
             if key == row["session_id"] or other["status"] != "scheduled":
                 continue
             left, right = interval(other)
+            # Strict comparisons allow back-to-back sessions for either participant.
             if start < right and left < end:
                 invalid("This time is unavailable. Select another time.")
         return row | {"start": start.isoformat()}

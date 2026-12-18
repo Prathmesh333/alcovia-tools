@@ -1,3 +1,5 @@
+"""Find the current policy that answers the caller's question."""
+
 import re
 from functools import lru_cache
 
@@ -67,10 +69,12 @@ TOPICS = set(GROUPS) | {
 
 
 def normalize(text):
+    """Build a lookup key that ignores case, punctuation and extra spaces."""
     return " ".join(re.findall(r"[a-z0-9]+", text.casefold()))
 
 
 def terms(text):
+    """Map phrases before individual words so 'money back' stays one concept."""
     for phrase, replacement in PHRASES.items():
         text = re.sub(r"\b" + phrase + r"\b", replacement, text)
     return {ALIASES.get(word, word) for word in text.split()}
@@ -78,12 +82,15 @@ def terms(text):
 
 @lru_cache(maxsize=128)
 def policy_terms(text):
+    """Cache terms from the FAQ records. Caller queries bypass this cache."""
     return terms(normalize(text))
 
 
 def current(rows, coach):
+    """Keep the newest visible answer for each question."""
     latest = {}
     for row in rows:
+        # An internal revision must never replace the answer that a family can read.
         if row["audience"] != "all" and not (coach and row["audience"] == "internal"):
             continue
         key = normalize(row["question"])
@@ -93,6 +100,7 @@ def current(rows, coach):
 
 
 def supported(words):
+    """Exclude known gaps such as refund processing times and workshop locations."""
     if words & {"tuition", "fee", "fees"} and not words & {
         "sibling",
         "payment",
@@ -126,10 +134,11 @@ def supported(words):
 
 
 def query_terms(key):
+    """Use the surrounding words to distinguish a booking change from other requests."""
     words = terms(key)
     if not supported(words):
         raise Problem("not_found", "No FAQ answers this question.")
-    # A general verb needs an object. Keep explicit policy terms on their own.
+    # 'Move to London' and 'move my session' share a verb but have different meanings.
     raw = set(key.split())
     booking = raw & {
         "session",
@@ -165,6 +174,7 @@ def query_terms(key):
 
 
 def relevance(words, question, row):
+    """Return zero when the question lacks enough context for this policy."""
     q = policy_terms(question)
     shared = words & q & TOPICS
     if not shared or shared <= {"discount", "frequency"}:
@@ -192,6 +202,7 @@ def relevance(words, question, row):
         return 0
     if shared == {"programme"} and ("overview" not in words or "alcovia" not in q):
         return 0
+    # Give topic matches more weight than supporting words in the question or answer.
     return (
         5 * len(shared)
         + len(words & q & {"mentor", "coach", "session", "parent", "app"})
@@ -200,6 +211,7 @@ def relevance(words, question, row):
 
 
 def search(index, query):
+    """Prefer an exact question. Rank alternatives only when the wording differs."""
     key = normalize(query)
     winner = index.get(key)
     if winner is None:
@@ -212,6 +224,7 @@ def search(index, query):
         if not ranked:
             raise Problem("not_found", "No FAQ answers this question.")
         ranked.sort(key=lambda pair: pair[0], reverse=True)
+        # Ask the caller to separate competing topics instead of guessing their intent.
         if len(ranked) > 1 and (ranked[0][0] == ranked[1][0] or words & {"and", "or"}):
             raise Problem("needs_clarification", "Which program topic do you mean?")
         winner = ranked[0][1]

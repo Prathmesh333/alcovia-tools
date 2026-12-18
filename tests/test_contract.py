@@ -86,6 +86,7 @@ def test_source_order_and_private_notes_do_not_change_samples(client, tmp_path):
 
 
 def test_scope_matrix(call, service):
+    """Derive expected access from the source records independently of the service."""
     students = read("students")
     sessions = {s["session_id"]: s["student_id"] for s in read("sessions")}
     callers = (

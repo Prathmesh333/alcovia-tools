@@ -1,3 +1,5 @@
+"""Expose the tool catalog, tool calls and test reset through FastAPI."""
+
 import json
 from pathlib import Path
 
@@ -28,12 +30,14 @@ async def check_json(request: Request):
 
 
 def error(code, message, status=200):
+    """Return a consistent error body for tool refusals and HTTP failures."""
     return JSONResponse(
         {"ok": False, "error": {"code": code, "message": message}}, status_code=status
     )
 
 
 def create_app(service):
+    """Attach routes to a service instance so tests can use a separate action log."""
     app = FastAPI()
 
     @app.exception_handler(HTTPException)
@@ -75,6 +79,7 @@ def create_app(service):
         except Problem as exc:
             return error(exc.code, exc.message)
         except ValidationError as exc:
+            # Report expected field names without repeating caller input.
             keys = sorted(
                 {
                     item["loc"][0]
