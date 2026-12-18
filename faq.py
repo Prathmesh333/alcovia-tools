@@ -7,6 +7,10 @@ from contract import Problem
 
 # Keep common words out of the score. A session alone does not identify a policy.
 PHRASES = {
+    "pay less": "discount",
+    "due date": "deadline",
+    "closing date": "deadline",
+    "last date": "deadline",
     "money back": "refund",
     "change the time": "reschedule",
     "change session time": "reschedule",
@@ -43,10 +47,15 @@ GROUPS = {
     "contact": "reach message talk connect",
     "programme": "program",
     "workshop": "workshops",
-    "pause": "paused freeze breaktime hold",
-    "payment": "pay payments instalments installments upi cards",
+    "pause": "paused pausing freeze hold",
+    "payment": "pay payments instalments installments",
+    "card": "cards",
+    "discount": "discounts cheaper savings",
+    "deadline": "deadlines due",
+    "exam": "exams examinations examination",
+    "travel": "travelling traveling",
     "sibling": "siblings",
-    "break": "holidays holiday vacation",
+    "break": "breaks holidays holiday vacation vacations",
     "data": "privacy protected protection secure security",
     "retention": "renewal renew",
     "escalation": "escalations escalate sla",
@@ -58,13 +67,14 @@ GROUPS = {
     "tracked": "track tracking",
 }
 ALIASES = {word: key for key, words in GROUPS.items() for word in words.split()}
-TOPICS = set(GROUPS) | {
-    "winter",
+# These details need evidence in the visible question or answer.
+SEASONS = {"winter", "spring", "summer", "autumn", "fall"}
+DETAILS = SEASONS | {"deadline", "exam", "travel", "card", "gift", "upi"}
+TOPICS = (set(GROUPS) - DETAILS) | {
     "support",
     "whatsapp",
     "progress",
     "frequency",
-    "discount",
 }
 
 
@@ -77,7 +87,11 @@ def terms(text):
     """Map phrases before individual words so 'money back' stays one concept."""
     for phrase, replacement in PHRASES.items():
         text = re.sub(r"\b" + phrase + r"\b", replacement, text)
-    return {ALIASES.get(word, word) for word in text.split()}
+    words = {ALIASES.get(word, word) for word in text.split()}
+    # Keep the method as evidence even when it also identifies the payment topic.
+    if words & {"card", "upi"}:
+        words.add("payment")
+    return words
 
 
 @lru_cache(maxsize=128)
@@ -152,8 +166,14 @@ def query_terms(key):
         words = (words - {"change"}) | {"reschedule"}
     if not booking and not any(w.startswith("reschedul") for w in raw):
         words -= {"reschedule", "miss"}
-    if "break" not in words and not booking:
-        words.discard("winter")
+    # A student can request a personal pause during the program.
+    # A seasonal break refers to the program calendar.
+    if (
+        "break" in words
+        and not words & SEASONS
+        and words & {"exam", "travel", "take", "taking"}
+    ):
+        words = (words - {"break"}) | {"pause"}
     if "data" in words and not raw & {
         "privacy",
         "protect",
@@ -178,6 +198,9 @@ def relevance(words, question, row):
     q = policy_terms(question)
     shared = words & q & TOPICS
     if not shared or shared <= {"discount", "frequency"}:
+        return 0
+    answer = policy_terms(row["answer"])
+    if not (words & DETAILS) <= (q | answer):
         return 0
     if "change" in shared and "mentor" not in words:
         return 0
@@ -206,7 +229,7 @@ def relevance(words, question, row):
     return (
         5 * len(shared)
         + len(words & q & {"mentor", "coach", "session", "parent", "app"})
-        + len(words & policy_terms(row["answer"]) & TOPICS)
+        + len(words & answer & TOPICS)
     )
 
 

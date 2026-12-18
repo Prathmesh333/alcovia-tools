@@ -77,3 +77,44 @@ def test_no_unsupported_answer(call, query):
 def test_ambiguous_topics_need_clarification(call):
     result = call("search_faqs", "ST001", query="refund or reschedule")
     assert result["error"]["code"] == "needs_clarification"
+
+
+@pytest.mark.parametrize(
+    "caller,query,expected",
+    [
+        ("P004", "Do I pay less for my second child?", "F015"),
+        ("ST003", "Can I take a break for exams?", "F011"),
+        ("P002", "Can I use a credit card?", "F014"),
+        ("ST003", "Is there a summer break?", None),
+        ("P001", "What is the deadline for university applications?", None),
+        ("P001", "Is it cheaper for siblings?", "F015"),
+        ("ST002", "Can I take time off for travel?", "F011"),
+        ("P002", "Are debit cards accepted?", "F014"),
+        ("ST003", "When is winter vacation?", "F016"),
+        ("ST003", "Is there a spring holiday?", None),
+        ("P001", "When are college applications due?", None),
+        ("P001", "Can I pay by gift card?", None),
+    ],
+)
+def test_policy_details(call, caller, query, expected):
+    result = call("search_faqs", caller, query=query)
+    if expected is None:
+        assert result["error"]["code"] == "not_found", result
+    else:
+        assert result["ok"], result
+        assert [r["faq_id"] for r in result["data"]["results"]] == [expected]
+
+
+def test_new_policy_can_supply_a_missing_detail():
+    import faq
+
+    row = {
+        "faq_id": "example",
+        "question": "When do college applications close?",
+        "answer": "The application deadline is May 1.",
+        "updated_at": "2026-12-01",
+        "audience": "all",
+    }
+    index = faq.current([*read("faqs"), row], coach=False)
+    result = faq.search(index, "What is the deadline for university applications?")
+    assert result["results"][0]["answer"] == row["answer"]
