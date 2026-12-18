@@ -2,56 +2,69 @@
 
 [Assignment](https://github.com/gaurav-alcovia/sde-intern-take-home/blob/main/ASSIGNMENT.md) · [Original data](https://github.com/gaurav-alcovia/sde-intern-take-home/tree/main/data) · [Eight example calls](data/sample_calls.json) · [Tests](tests) · [MiniLM experiment](https://github.com/Prathmesh333/alcovia-tools/pull/1)
 
-**“Can we move Thursday’s session?”** A parent needs the right student, an available slot and the current policy. This FastAPI service gives the assistant eight tools to check records and take action. The host authenticates the caller. The service checks permissions on every call.
+This FastAPI service gives Alcovia’s assistant eight tools to help teens, parents and coaches. The assistant can check a student’s progress, find program policies, reschedule sessions, record feedback and request help from a coach.
+
+The host app authenticates the caller and supplies `caller_id` and `role`. The service uses those values to decide which records the caller can access and which actions they can take.
 
 ## Run locally
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/). From the repository root, start one worker with the locked dependencies.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Run this command from the repository root to start the service with one worker.
 
 ```sh
 uv run --locked uvicorn main:app
 ```
 
-Open [GET /tools](http://127.0.0.1:8000/tools) for descriptions and argument schemas. In a second Bash terminal, ask which rescheduling policy applies.
+Open [GET /tools](http://127.0.0.1:8000/tools) to see the arguments each tool accepts. In a second Bash terminal, look up the rescheduling policy.
 
 ```sh
 curl -s http://127.0.0.1:8000/tools/search_faqs -H 'Content-Type: application/json' \
   -d '{"caller_id":"P004","role":"parent","args":{"query":"How do I reschedule a session?"}}'
 ```
 
-**Expected result** — `data.results[0].faq_id` is `F017`. The [FAQ data](data/faqs.json) contains the same question twice. F017 replaces F002’s 24-hour notice and two monthly moves with **12 hours and three moves per student per month**.
+The response should contain `F017` in `data.results[0].faq_id`. The [FAQ data](data/faqs.json) contains two versions of this policy. The older version (F002) required 24 hours’ notice and allowed two changes per month. **F017 requires at least 12 hours’ notice and allows three changes per student per month.** This lookup leaves the booking unchanged.
 
 ## Architecture
 
-For each `POST /tools/<tool_name>`, [FastAPI](main.py) checks the request format. The [service](service.py) verifies the caller and validates the [tool arguments](contract.py). It checks booking ownership before revealing availability.
+[FastAPI](main.py) checks the format of each `POST /tools/<tool_name>` request. The [service](service.py) checks the caller’s ID and role, then validates the [tool arguments](contract.py). Before it checks availability, the service verifies that the caller can access the booking.
 
 <details>
-<summary><strong>Follow a family’s request through the tools</strong> · Access rules, data conflicts and booking limits</summary>
+<summary><strong>How an assistant should handle a rescheduling request</strong></summary>
 
+1. **Identify the student.** In the sample data, parent `P004` has two children, `ST005` and `ST006`. If the parent does not specify a child, the assistant should use `list_students` and ask which child they mean.
+2. **Identify the booking.** The assistant calls `list_sessions` with the student ID and `status: "upcoming"`. If several sessions match, the assistant asks the parent to choose one.
+3. **Request the change.** If the new date or time is unclear, the assistant asks the parent for it. The assistant sends the session ID and the new date and time, including the UTC offset, to `reschedule_session`.
 
-| Parent’s request | Tool sequence and safeguards |
-|---|---|
-| “Which child?” | `list_students` returns only linked students. Parent and coach links must agree in both rosters. Teens see only themselves. Ask if several names match. |
-| “What changed?” | Compare `get_roadmap` with `get_progress`. L057 conflicts with ST002’s roadmap. Keep both dated records so the caller can see the discrepancy. |
-| “When is the session?” | `list_sessions` uses the [fixed clock](data/meta.json). S006 is already past. Identical copies of S057 appear once. Private notes, including the instruction in S010, stay out of responses. |
-| “Can we move it?” | `reschedule_session` takes the session ID and a new time with a UTC offset. Check notice against the current start. Count moves in the request month. Reject student or mentor overlaps and the December 30–January 3 break (F016). |
-| “Can someone help?” | `escalate_to_coach` creates a task for the assigned coach. `log_feedback` records a comment. Neither sends a message. |
+The session must be at least 12 hours away when the parent requests the change. The service compares the scheduled start time with the [fixed clock](data/meta.json). Each successful change counts toward the student’s limit for the month of the request. All callers share that limit.
+
+The service rejects times that overlap another booking for the student or mentor. It also rejects sessions that overlap the winter break from December 30 through January 3 (F016).
 
 </details>
 
-**Why one worker?** A lock prevents two requests from claiming the same slot. The service saves successful actions to `actions_log.jsonl` before it reports success. Both parents see the new time. Startup replays the log to restore bookings and quotas.
+<details>
+<summary><strong>How the service handles access, conflicting records and private notes</strong></summary>
 
-## How FAQ retrieval works
+- **Access.** Teens can see only their own records. A parent or coach can access a student’s records only if both the adult’s roster and the student’s record confirm the relationship.
+- **Progress.** ST002’s December 1 roadmap marks the first prototype as complete. The December 18 progress entry (L057) says it is still pending. `get_roadmap` and `get_progress` preserve both accounts so the assistant can explain the discrepancy.
+- **Sessions.** The start time of S006 has passed, although its status is still `scheduled`. The service lists S006 under `past`, returns the duplicate session S057 only once and excludes private notes such as the instruction in S010.
+- **Requests for help.** `escalate_to_coach` creates a task for the assigned coach. `log_feedback` records a comment or complaint. Neither tool sends a message.
 
-`search_faqs` uses separate indexes for coaches and other callers. Only coaches can search internal policies. [Lexical search](faq.py) checks exact questions first, then ranks policies by key terms, word rarity and spelling similarity. The dashed path shows where the experimental hybrid adds MiniLM.
+</details>
+
+**Why one worker?** Each worker would have its own copy of the schedule in memory. A lock prevents two requests from booking the same mentor at the same time. The service writes each successful action to `actions_log.jsonl` before it reports success. After a restart, it reads the log to restore the schedule and each student’s monthly count.
+
+## How FAQ search works
+
+`search_faqs` keeps the latest version of each question that the caller can see. Only coaches can search internal policies. [Lexical search](faq.py) first checks for an exact match. Otherwise, it checks for minor spelling errors and ranks policies that cover the key terms. Rare words carry more weight.
+
+The solid arrows show the search on `main`. The dashed arrows show the experiment in [draft PR #1](https://github.com/Prathmesh333/alcovia-tools/pull/1). The hybrid tried MiniLM when lexical search found no match and the question was specific enough. If lexical search requested clarification, the hybrid skipped MiniLM.
 
 ```mermaid
 flowchart LR
-    visible["<b>Visible FAQs</b><br/>Latest revisions"] --> rank["<b>Lexical search</b><br/>Check key terms"]
+    visible["<b>FAQs for this role</b><br/>Latest versions"] --> rank["<b>Lexical search</b><br/>Check key terms"]
     rank -->|Clear match| answer(["Return policy"])
-    rank -->|Close scores| ask(["Ask for detail"])
-    rank -->|No match| miss(["No answer"])
-    rank -.->|Eligible misses| model["<b>MiniLM · PR #1</b><br/>Vector similarity<br/>+ word coverage"]
+    rank -->|Close scores| ask(["Ask for clarification"])
+    rank -->|No match| miss(["Return not_found"])
+    rank -.->|Specific query, no match| model["<b>MiniLM · PR #1</b><br/>Compare meaning<br/>and key terms"]
     model -.->|Strong match| answer
     model -.->|Near tie| ask
     model -.->|Weak match| miss
@@ -71,34 +84,46 @@ flowchart LR
     linkStyle default stroke:#788BA4,stroke-width:2px
 ```
 
-**Why keep lexical search?** The full-precision hybrid improved the local score from **73 to 79 out of 100**. It found the mentor change policy for “Can I get a new mentor assigned?” But it also applied a one-on-one session length to group mentoring and a sibling discount to cousins. The [assignment](https://github.com/gaurav-alcovia/sde-intern-take-home/blob/main/ASSIGNMENT.md#4-non-negotiables) requires the tool to decline unsupported answers.
+### Why we kept lexical search
 
-[Draft PR #1](https://github.com/Prathmesh333/alcovia-tools/pull/1) includes the MiniLM implementation and reproduction steps. The submitted service requires no model download.
+The full-precision hybrid combined lexical search with MiniLM. It passed **79 of 100 local cases**, compared with **73 for lexical search**. It correctly matched “Can I get a new mentor assigned?” to the policy on changing mentors. It also returned the 45-minute duration for individual sessions when asked about group mentoring. In another case, it applied a sibling discount to a cousin.
+
+Neither policy supported those answers. Lexical search declined both questions and passed all 161 existing tests. The hybrid failed three of those tests. The service runs without a model download.
 
 <details>
-<summary><strong>Compare all four approaches</strong> · Accuracy, regressions and response time</summary>
+<summary><strong>Compare the four search methods</strong></summary>
 
-
-| Local evaluation | Existing tests | New cases | FAQ latency (95th percentile) |
+| Search method | Existing tests passed | Local cases passed | FAQ latency (95th percentile) |
 |---|---:|---:|---:|
-| **Lexical · main** | **161/161** | **73/100** | **2.93 ms** |
+| **Lexical search on `main`** | **161/161** | **73/100** | **2.93 ms** |
 | MiniLM alone | 125/161 | 74/100 | 7.43 ms |
 | Full-precision hybrid | 158/161 | 79/100 | 7.52 ms |
 | 8-bit hybrid | 161/161 | 73/100 | 6.11 ms |
 
-The 100 local cases cover 80 FAQ questions and 20 service checks. Timings come from three warm passes on the same machine. The 8-bit hybrid matched the baseline scores at more than twice the latency. It also used stricter filters, so the comparison cannot isolate the effect of quantization.
+The local benchmark includes 80 FAQ questions and 20 service checks. We measured response times over three runs on the same machine after warm-up. The 8-bit hybrid matched the lexical search scores but took more than twice as long at the 95th percentile. Its stricter filters also affected which answers it could return.
+
+[PR #1](https://github.com/Prathmesh333/alcovia-tools/pull/1) explains how to reproduce the comparison.
 
 </details>
 
-## Verify the behavior
+## Run the tests
 
-Run `uv run --locked python -m pytest -q`. Add `-k shared_family` to follow [one booking across two parents and a reset](tests/test_actions.py). Tests use temporary logs.
+Run `uv run --locked python -m pytest -q` from the repository root. The tests use temporary action logs.
+
+Add `-k shared_family` to run the [shared booking test](tests/test_actions.py). It checks that both parents see the updated time, another family cannot change the booking and a reset restores the original schedule.
 
 <details>
-<summary><strong>Handle errors and reset local data</strong></summary>
+<summary><strong>How an assistant should handle errors</strong></summary>
 
-Check `ok` before reporting success. On failure, read `error.code` and `error.message`. Stop on `forbidden`, correct `invalid_request`, ask for detail on `needs_clarification` and report missing evidence on `not_found`.
+Check `ok` before reporting success. If `ok` is false, read `error.code` and `error.message`.
 
-**Local testing only** — The unauthenticated `POST /reset` endpoint clears the action log and restores the original synthetic data.
+| Error code | Assistant response |
+|---|---|
+| `forbidden` | Stop the request. |
+| `invalid_request` | Check the error message and the arguments before retrying. |
+| `needs_clarification` | Ask the caller to clarify the request. |
+| `not_found` | Tell the caller which record or policy the service could not find. |
 
 </details>
+
+**Local testing only.** `POST /reset` requires no authentication. It clears the action log and restores the original synthetic data.
