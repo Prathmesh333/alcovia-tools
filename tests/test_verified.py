@@ -54,3 +54,28 @@ def test_weak_or_ambiguous_candidates(monkeypatch, scores, code):
             index_for(monkeypatch, *scores), "Can I request a replacement mentor?"
         )
     assert error.value.code == code
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Can I request a new mentor every week?",
+        "Can I request a replacement mentor every two weeks?",
+        "Can I request a private roadmap?",
+        "How long is a group mentoring session?",
+        "Can a cousin get a sibling discount?",
+    ],
+)
+def test_specific_claim_needs_evidence(monkeypatch, query):
+    from conftest import read
+
+    monkeypatch.setenv("FAQ_MODE", "lexical")
+    index = faq.current(read("faqs"), False)
+    # Even a perfect similarity score must not authorize unsupported details.
+    for policy in index.policies.values():
+        candidate = SimpleNamespace(
+            mode="verified", shortlist=lambda _, p=policy: [(p, 1.0)]
+        )
+        with pytest.raises(Problem) as error:
+            faq.search(replace(index, vectors=candidate), query)
+        assert error.value.code == "not_found"

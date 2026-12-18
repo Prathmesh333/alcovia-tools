@@ -326,7 +326,19 @@ def verified(index, query, key):
 
     # A related topic is insufficient. Each remaining constraint must have
     # independent support in the visible question or answer.
-    words = intent(key) - MODIFIERS - {"alcovia", "programme"}
+    # A processing time does not establish how often an action is allowed.
+    # Keep timing qualifiers even if the lexical ranker treats them as context.
+    qualifiers = set(key.split()) & {
+        "every",
+        "each",
+        "per",
+        "before",
+        "after",
+        "during",
+        "without",
+        "only",
+    }
+    words = (intent(key) - MODIFIERS - {"alcovia", "programme"}) | qualifiers
     if baseline and (not words or words <= baseline.question):
         return baseline
     if not words or words <= BROAD or words in ({"duration"}, {"contact"}, {"change"}):
@@ -336,7 +348,7 @@ def verified(index, query, key):
     supported = [
         (policy, score)
         for policy, score in index.vectors.shortlist(query)
-        if score >= 0.58 and covers(policy, words)
+        if score >= 0.58 and covers(policy, words, qualifiers)
     ]
     # An overview may mention several unrelated facts in the same answer.
     # Prefer a specific policy only when its question covers more query terms.
@@ -364,7 +376,7 @@ EQUIVALENTS = (
     {"hours", "opening", "open"},
     {"duration", "last", "length"},
     {"programme", "course"},
-    {"individual", "personal", "private"},
+    {"individual", "personal"},
     {"student", "teenager", "teenagers"},
     {"age", "aged"},
     {"family", "families"},
@@ -378,9 +390,12 @@ EQUIVALENTS = (
 )
 
 
-def covers(policy, words):
+def covers(policy, words, qualifiers):
     """Allow paraphrases but reject unexplained qualifiers, units and numbers."""
-    evidence = set(policy.evidence)
+    text = policy.row["question"] + " " + policy.row["answer"]
+    if not qualifiers <= set(normalize(text).split()):
+        return False
+    evidence = set(policy.evidence) | qualifiers
     for group in EQUIVALENTS:
         if group & policy.evidence:
             evidence.update(group)
