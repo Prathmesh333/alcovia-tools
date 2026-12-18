@@ -1,7 +1,9 @@
 """Search the latest FAQ records visible to the caller."""
 
 import calendar
+import logging
 import math
+import os
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -162,6 +164,7 @@ class Policy:
 class Index:
     policies: dict[str, Policy]
     weights: dict[str, float]
+    vectors: object | None = None
 
 
 def evidence_for(row, question, answer):
@@ -205,7 +208,20 @@ def current(rows, coach):
         term: 1 + math.log((1 + len(index)) / (1 + count))
         for term, count in counts.items()
     }
-    return Index(index, weights)
+    mode = os.getenv("FAQ_MODE", "lexical")
+    if mode == "lexical" or not index:
+        return Index(index, weights)
+    try:
+        from semantic import VectorIndex
+
+        return Index(index, weights, VectorIndex(mode, tuple(index.values())))
+    except (ImportError, OSError, RuntimeError) as exc:
+        if os.getenv("FAQ_REQUIRE_MODEL") == "1":
+            raise
+        logging.getLogger(__name__).warning(
+            "MiniLM unavailable. Using lexical search. %s", exc
+        )
+        return Index(index, weights)
 
 
 def intent(key):
@@ -269,9 +285,8 @@ def rank(index, key):
     return sorted(matches, key=lambda pair: pair[0], reverse=True)
 
 
-def search(index, query):
+def lexical(index, key):
     """Return one supported policy or ask the caller to narrow the question."""
-    key = normalize(query)
     winner = index.policies.get(key)
     if winner is None:
         ranked = rank(index, key)
@@ -295,6 +310,109 @@ def search(index, query):
         if len(ranked) > 1 and ranked[1][0] >= 0.98 * ranked[0][0]:
             raise Problem("needs_clarification", "Which program topic do you mean?")
         winner = ranked[0][1]
+    return winner
+
+
+def verified(index, query, key):
+    """Verify semantic candidates when a lexical match is missing or indirect."""
+    if key in index.policies:
+        return index.policies[key]
+    baseline = None
+    try:
+        baseline = lexical(index, key)
+    except Problem as error:
+        if error.code != "not_found":
+            raise
+
+    # A related topic is insufficient. Each remaining constraint must have
+    # independent support in the visible question or answer.
+    words = intent(key) - MODIFIERS - {"alcovia", "programme"}
+    if baseline and (not words or words <= baseline.question):
+        return baseline
+    if not words or words <= BROAD or words in ({"duration"}, {"contact"}, {"change"}):
+        if baseline:
+            return baseline
+        raise Problem("not_found", "No FAQ answers this question.")
+    supported = [
+        (policy, score)
+        for policy, score in index.vectors.shortlist(query)
+        if score >= 0.58 and covers(policy, words)
+    ]
+    if baseline:
+        # An overview may mention several unrelated facts in the same answer.
+        # Prefer a specific policy only when its question covers more query terms.
+        if not supported or len(words & supported[0][0].question) <= len(
+            words & baseline.question
+        ):
+            return baseline
+    if not supported:
+        raise Problem("not_found", "No FAQ answers this question.")
+    if len(supported) > 1 and supported[0][1] - supported[1][1] < 0.06:
+        raise Problem("needs_clarification", "Which program topic do you mean?")
+    return supported[0][0]
+
+
+# Group equivalent expressions without mapping queries to specific FAQ records.
+CHANGE = {"change", "new", "another", "replacement", "reassign"}
+EQUIVALENTS = (
+    CHANGE,
+    {"reschedule", "rearrange", "rebooking", "rescheduling"},
+    {"report", "update", "summary"},
+    {"pause", "suspend", "suspension"},
+    {"discount", "rebate", "concession"},
+    {"support", "assistance"},
+    {"hours", "opening", "open"},
+    {"duration", "last", "length"},
+    {"programme", "course"},
+    {"individual", "personal", "private"},
+    {"student", "teenager", "teenagers"},
+    {"age", "aged"},
+    {"family", "families"},
+    {"book", "reserve", "schedule"},
+    {"cost", "price", "fee"},
+    {"obtain", "receive", "get"},
+    {"application", "apply", "applying"},
+    {"contact", "messaging", "reach"},
+    {"finish", "complete", "finishing"},
+    {"mentor", "mentoring"},
+)
+
+
+def covers(policy, words):
+    """Allow paraphrases but reject unexplained qualifiers, units and numbers."""
+    evidence = set(policy.evidence)
+    for group in EQUIVALENTS:
+        if group & policy.evidence:
+            evidence.update(group)
+    # These verbs describe the request, not a condition on the policy.
+    required = words - {"arrange", "assigned", "shared", "request", "requesting"}
+    if not required or not required <= evidence:
+        return False
+    # A change of one role does not imply a change of another role.
+    if required & CHANGE:
+        return (required & {"mentor", "coach"}) <= policy.question
+    return True
+
+
+def search(index, query):
+    """Use only the policies that passed the audience and revision checks."""
+    key = normalize(query)
+    if index.vectors is None:
+        winner = lexical(index, key)
+    elif index.vectors.mode == "verified":
+        winner = verified(index, query, key)
+    elif index.vectors.mode == "semantic":
+        winner = index.vectors.select(query)
+    else:
+        try:
+            winner = lexical(index, key)
+        except Problem as error:
+            if error.code != "not_found":
+                raise
+            words = intent(key) - CONTEXT - MODIFIERS
+            if words <= BROAD or words in ({"duration"}, {"contact"}, {"change"}):
+                raise
+            winner = index.vectors.select(query, words)
     return {
         "results": [
             {k: winner.row[k] for k in ("faq_id", "question", "answer", "updated_at")}

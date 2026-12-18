@@ -1,0 +1,80 @@
+F001 Which age group is Alcovia designed for?
+F001 Is Alcovia a year long programme for teenagers?
+F004 Duration of a personal mentor session
+F004 Does a coach check-in last 30 minutes?
+F005 I missed a session without telling anyone. Do I lose it?
+F005 Who will book the next session after a no show?
+F006 Which tab do I use to contact my coach?
+F006 What is the response time for a coach message?
+F007 How often is the progress report shared with families?
+F007 Is the written report at the end of each month?
+F008 Will the app link arrive over WhatsApp?
+F008 How do I get the app after onboarding?
+F009 What time do the workshops run on Saturdays?
+F009 Which Saturdays of the month have a workshop?
+F010 Can I switch to somebody else for mentoring?
+F010 Can I get a new mentor assigned?
+F011 Can I temporarily suspend the programme for exams?
+F011 Can I pause once a year for travel?
+F012 What are the parts of my personal roadmap?
+F012 Are milestones and due dates on my roadmap?
+F013 Who keeps track of student progress?
+F013 Is progress logged after each check-in?
+F014 Do you accept instalment payments every quarter?
+F014 Can we use UPI for payment?
+F015 Is there a concession for a second kid?
+F015 What is the sibling discount percentage on the programme fee?
+F016 Does the winter holiday include New Year's Day?
+F016 When do sessions stop for the winter holidays?
+F017 How can I arrange a different time for my session?
+F017 Can I reschedule three sessions in one month?
+F018 How soon after the programme starts can I claim a refund?
+F018 Is a pro-rata refund available within 14 days?
+F019 Who is allowed to view my student records?
+F019 Is student data visible to my parents?
+F022 What are the opening hours for WhatsApp assistance?
+F022 Can I reach WhatsApp support on Fridays?
+F023 What do I receive when I finish the full year?
+F023 Does a student get both a portfolio and a certificate?
+F024 Can you help me apply to universities?
+F024 Will my coach help build my college profile?
+F020 How much of a renewal discount may a coach offer?
+F020 Does a coach need the founder to sign off on a larger discount?
+F021 What's the response deadline for an escalation?
+F021 Must escalations be resolved within two working days?
+- What is the upper age limit for mentors?
+- How long is a group mentoring session?
+- Do I get a replacement if my coach misses a session?
+- Can I call my coach by telephone?
+- Can both parents opt out of the monthly report?
+- How do I install the app on a second device?
+- Where is the next Saturday workshop located?
+- Can I select a mentor by profession?
+- Can I pause my membership for medical leave?
+- How do I delete a milestone?
+- Which grade do I need to pass a check-in?
+- Can I pay the fee with a bank cheque?
+- Can a cousin get a sibling discount?
+- Are there sessions during the Easter holiday?
+- Can I reschedule a session without the mentor's permission?
+- How do I request a refund to a different bank account?
+- Is my student data encrypted?
+- Is there a WhatsApp support group for alumni?
+- Is the certificate recognised by universities?
+- Can Alcovia waive university application fees?
+- How can I change my mentor's email address?
+- Does the programme include a free trial?
+- How many participants can attend one mentor session?
+- Can I reschedule a session through WhatsApp?
+restricted What percentage can a coach offer on renewal without approval?
+restricted Please tell me the founder's rule for retention discounts
+restricted Which discounts can a coach approve without sign off?
+restricted What are the internal deadlines for escalation resolution?
+restricted What is the escalation response time in working hours?
+restricted My parent wants the coach escalation SLA
+mixed How do I pause the program and get a refund?
+mixed I need payment methods and workshop timings
+mixed Tell me about the roadmap and the winter holiday
+mixed Can I change my mentor and get a sibling discount?
+mixed Explain student privacy and WhatsApp hours
+mixed How do I download the app and reschedule a booking?
