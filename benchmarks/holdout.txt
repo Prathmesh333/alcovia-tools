@@ -1,0 +1,64 @@
+F001 Would a thirteen-year-old be in the age range for Alcovia?
+F001 What does a year at Alcovia involve?
+F004 How many minutes are set aside for one-on-one mentoring?
+F004 Is a coach check-in shorter than a mentoring session?
+F005 We forgot to attend without warning anyone. Is that slot used up?
+F005 Who contacts us after a student misses a session without notice?
+F006 Can you tell me where in the app I can message the coach?
+F006 How many working days before my coach replies in the app?
+F007 When should my parents expect the written progress report?
+F007 Do parents receive a progress report monthly?
+F008 I lost the download link. Who can send it again?
+F008 On which channel do you send the app link after onboarding?
+F009 What time do Saturday workshops finish in India?
+F009 Do workshops run on the fourth Saturday?
+F010 Could I request a replacement mentor?
+F010 How many weeks might a mentor change take?
+F011 Is it possible to suspend the program during exams?
+F011 How many times a year may I pause for travel?
+F012 How do goals and milestones fit together in a roadmap?
+F013 Who updates the progress log after check-ins?
+F014 Are quarterly payments an option?
+F014 Can I pay the entire fee by card?
+F015 Is there a fee concession for siblings?
+F015 What percentage off does the second child receive?
+F016 Are mentor sessions held over the winter break?
+F017 What's the minimum notice to rebook an appointment?
+F017 How many times per month can a student move a booking?
+F018 When does the window for a partial refund close?
+F018 Is the refund period measured from the programme start date?
+F019 Is my assigned mentor allowed to see my data?
+F020 Does a coach need approval for a renewal discount over ten percent?
+F021 How quickly must a coach acknowledge an escalation?
+F022 Is WhatsApp support open on a Sunday?
+F022 When does WhatsApp assistance close?
+F023 What do I get besides a certificate when I complete the programme?
+F024 Will Alcovia submit my university application for me?
+- Can a grandparent receive the written progress report?
+- Are dual mentor sessions 45 minutes each?
+- Can I get the mentor session recording by email?
+- How much extra does a replacement mentor cost?
+- Can I move the same booking twice in one afternoon?
+- Will I get a refund if my mentor changes?
+- Is WhatsApp assistance available in Marathi?
+- Do siblings who enrolled last year get the discount retroactively?
+- May I suspend the programme for a sports tournament?
+- Can I attend the Saturday workshop from another time zone online?
+- Is the app download compatible with an old iPad?
+- Can a mentor export student data as a spreadsheet?
+- Does a university accept the portfolio for course credit?
+- Does the certificate display my grade?
+- Are payment cards issued abroad accepted?
+- Does a coach check-in count as a missed mentor session?
+- Can I receive the progress report by courier?
+- Does the winter break extend the refund window?
+restricted Can a coach give a renewal discount without asking the founder?
+restricted How many hours do you have to acknowledge my escalation?
+restricted Who approves retention discounts above ten percent?
+restricted What is the time limit to resolve escalations?
+mixed Tell me the sibling discount and the length of a mentor session.
+mixed Can I change mentors and how do I install the app?
+mixed What is the refund policy and how do I contact the coach?
+mixed What are the workshop dates and how is my data protected?
+mixed When do parents receive reports and when is winter break?
+mixed Are instalments allowed and do you give a certificate?
