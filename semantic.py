@@ -51,11 +51,43 @@ def documents(quantized, texts):
     return encoder(quantized).encode(texts)
 
 
+class Entailment:
+    """Test whether the visible FAQ supports the query's proposed claim."""
+
+    def __init__(self):
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 2
+        self.session = ort.InferenceSession(
+            str(local_file("nli.onnx")), opts, providers=["CPUExecutionProvider"]
+        )
+        self.tokenizer = Tokenizer.from_file(str(local_file("nli.json")))
+
+    def score(self, policy, hypothesis):
+        premise = policy.row["question"] + " " + policy.row["answer"]
+        tokens = self.tokenizer.encode(premise, hypothesis)
+        if len(tokens.ids) > 512:
+            return 0.0
+        inputs = {
+            "input_ids": np.array([tokens.ids], dtype=np.int64),
+            "attention_mask": np.array([tokens.attention_mask], dtype=np.int64),
+        }
+        # The pinned model orders labels as contradiction, entailment, neutral.
+        logits = self.session.run(None, inputs)[0][0]
+        weights = np.exp(logits - logits.max())
+        return float(weights[1] / weights.sum())
+
+
+@lru_cache(maxsize=1)
+def verifier():
+    return Entailment()
+
+
 class VectorIndex:
     def __init__(self, mode, policies):
-        if mode not in ("semantic", "hybrid", "quantized", "verified"):
+        if mode not in ("semantic", "hybrid", "quantized", "verified", "nli"):
             raise ValueError("Unknown FAQ_MODE")
         self.mode = mode
+        self.verifier = verifier() if mode == "nli" else None
         self.policies = policies
         quantized = mode == "quantized"
         self.model = encoder(quantized)

@@ -13,7 +13,7 @@ from main import create_app
 from service import Service
 
 CASES = Path(__file__).with_name("questions.txt")
-MODES = ("lexical", "semantic", "hybrid", "quantized", "verified")
+MODES = ("lexical", "semantic", "hybrid", "quantized", "verified", "nli")
 
 
 def request(client, caller, tool, **args):
@@ -133,7 +133,7 @@ def measure(mode, folder, source=CASES):
                     }
                 )
     # Measure retrieval separately from the final decision, outside timed calls.
-    if mode == "verified":
+    if mode in ("verified", "nli"):
         for case in scores:
             index = service.faqs[case["expected"] in ("F020", "F021")]
             case["shortlist"] = [

@@ -345,9 +345,12 @@ def verified(index, query, key):
         if baseline:
             return baseline
         raise Problem("not_found", "No FAQ answers this question.")
+    candidates = index.vectors.shortlist(query)
+    if index.vectors.mode == "nli":
+        candidates = [(p, s) for p, s in candidates if preserves_duration(p, key)]
     supported = [
         (policy, score)
-        for policy, score in index.vectors.shortlist(query)
+        for policy, score in candidates
         if score >= 0.58 and covers(policy, words, qualifiers)
     ]
     # An overview may mention several unrelated facts in the same answer.
@@ -357,6 +360,8 @@ def verified(index, query, key):
         or len(words & supported[0][0].question) <= len(words & baseline.question)
     ):
         return baseline
+    if not supported and index.vectors.mode == "nli":
+        return infer(index, candidates, key, words, qualifiers)
     if not supported:
         raise Problem("not_found", "No FAQ answers this question.")
     if len(supported) > 1 and supported[0][1] - supported[1][1] < 0.06:
@@ -409,12 +414,50 @@ def covers(policy, words, qualifiers):
     return True
 
 
+def hypothesis(key):
+    """Convert simple permission questions to claims. Other forms use a coverage proxy."""
+    match = re.fullmatch(r"(can|could|may) (i|we) (.+)", key)
+    if match:
+        return "I can " + match[3] + "."
+    return "The policy answers the question: " + key + "?"
+
+
+def preserves_duration(policy, key):
+    """A waiting period does not establish how long an arrangement can last."""
+    pattern = r"\bfor (?:just |only )?(\w+ (?:days?|weeks?|months?|years?))\b"
+    periods = re.findall(pattern, key)
+    return all("for " + period in normalize(policy.row["answer"]) for period in periods)
+
+
+def infer(index, candidates, key, words, qualifiers):
+    """Use NLI only when lexical and term coverage checks found no answer."""
+    claim = hypothesis(key)
+    supported = []
+    for policy, similarity in candidates:
+        if similarity < 0.56 or not (words - qualifiers) & policy.evidence:
+            continue
+        text = policy.row["question"] + " " + policy.row["answer"]
+        if not (qualifiers - {"after", "before", "during"}) <= set(
+            normalize(text).split()
+        ):
+            continue
+        confidence = index.vectors.verifier.score(policy, claim)
+        if confidence >= 0.88:
+            supported.append((0.5 * (confidence + similarity), policy))
+    supported.sort(key=lambda item: item[0], reverse=True)
+    if not supported:
+        raise Problem("not_found", "No FAQ answers this question.")
+    if len(supported) > 1 and supported[0][0] - supported[1][0] < 0.05:
+        raise Problem("needs_clarification", "Which program topic do you mean?")
+    return supported[0][1]
+
+
 def search(index, query):
     """Use only the policies that passed the audience and revision checks."""
     key = normalize(query)
     if index.vectors is None:
         winner = lexical(index, key)
-    elif index.vectors.mode == "verified":
+    elif index.vectors.mode in ("verified", "nli"):
         winner = verified(index, query, key)
     elif index.vectors.mode == "semantic":
         winner = index.vectors.select(query)
