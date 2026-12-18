@@ -54,7 +54,7 @@ The service rejects times that overlap another booking for the student or mentor
 
 ## How FAQ search works
 
-`search_faqs` keeps the latest version of each question that the caller can see. Only coaches can search internal policies. [Lexical search](faq.py) first checks for an exact match. Otherwise, it checks for minor spelling errors and ranks policies that cover the key terms. Rare words carry more weight.
+`search_faqs` keeps the latest version of each question that the caller can see. Only coaches can search internal policies. [Lexical search](faq.py) first checks for an exact match. The matcher groups related word forms, corrects minor spelling errors and gives rare terms more weight. It favors policies that address the question directly. It also checks time expressions. A two-week wait for a mentor change does not establish whether a temporary assignment is available.
 
 The solid arrows show the search on `main`. The dashed arrows show the experiment in [draft PR #1](https://github.com/Prathmesh333/alcovia-tools/pull/1). The hybrid tried MiniLM when lexical search found no match and the question was specific enough. If lexical search requested clarification, the hybrid skipped MiniLM.
 
@@ -86,23 +86,28 @@ flowchart LR
 
 ### Why we kept lexical search
 
-The full-precision hybrid combined lexical search with MiniLM. It passed **79 of 100 local cases**, compared with **73 for lexical search**. It correctly matched “Can I get a new mentor assigned?” to the policy on changing mentors. It also returned the 45-minute duration for individual sessions when asked about group mentoring. In another case, it applied a sibling discount to a cousin.
-
-Neither policy supported those answers. Lexical search declined both questions and passed all 161 existing tests. The hybrid failed three of those tests. The service runs without a model download.
+On [60 new questions](benchmarks/fresh.tsv), the revised matcher returned 22 of 36 expected policies. The previous version returned 14. Both declined or requested clarification on all 24 remaining cases. MiniLM alone found 28 expected policies, but it also returned 13 partial matches and two incorrect results.
 
 <details>
-<summary><strong>Compare the four search methods</strong></summary>
+<summary><strong>Compare the seven methods and reproduce the lexical results</strong></summary>
 
-| Search method | Existing tests passed | Local cases passed | FAQ latency (95th percentile) |
-|---|---:|---:|---:|
-| **Lexical search on `main`** | **161/161** | **73/100** | **2.93 ms** |
-| MiniLM alone | 125/161 | 74/100 | 7.43 ms |
-| Full-precision hybrid | 158/161 | 79/100 | 7.52 ms |
-| 8-bit hybrid | 161/161 | 73/100 | 6.11 ms |
+I wrote the new questions after freezing the matcher at `13427a6`. These are local tests. The earlier questions helped guide development.
 
-The local benchmark includes 80 FAQ questions and 20 service checks. We measured response times over three runs on the same machine after warm-up. The 8-bit hybrid matched the lexical search scores but took more than twice as long at the 95th percentile. Its stricter filters also affected which answers it could return.
+| Search method | Correct | Partial | Incorrect | Missed | Declined |
+|---|---:|---:|---:|---:|---:|
+| **Revised lexical** | **22** | **0** | **0** | **14** | **24** |
+| Original lexical | 14 | 0 | 0 | 22 | 24 |
+| MiniLM alone | 28 | 13 | 2 | 7 | 10 |
+| Full-precision hybrid | 20 | 3 | 0 | 16 | 21 |
+| 8-bit hybrid | 19 | 0 | 0 | 17 | 24 |
+| MiniLM with term checks | 15 | 0 | 0 | 21 | 24 |
+| MiniLM with natural language inference | 16 | 1 | 0 | 20 | 23 |
 
-[PR #1](https://github.com/Prathmesh333/alcovia-tools/pull/1) explains how to reproduce the comparison.
+Run `uv run --locked python -m benchmarks.compare` to score this checkout against 336 FAQ questions and 20 service checks. The [benchmark](benchmarks/compare.py) checks every returned record against the current policies visible to the caller. It flags stale or restricted records as unsafe.
+
+A correct first result answers the question. A partial result supplies related information but leaves a requested detail unresolved. Any other first result is incorrect. A refusal or clarification counts as a miss on an answerable question. Otherwise, it counts as a decline.
+
+The [earlier cases](benchmarks/previous.tsv) and new cases list the set, expected result, partial policy IDs and question. A dash means no match. The labels `mixed` and `restricted` mark requests with multiple topics or internal policies. The [experimental branch](https://github.com/Prathmesh333/alcovia-tools/tree/experiment/minilm-nli) contains the model implementations. This service requires no model download.
 
 </details>
 
