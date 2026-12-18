@@ -338,13 +338,13 @@ def verified(index, query, key):
         for policy, score in index.vectors.shortlist(query)
         if score >= 0.58 and covers(policy, words)
     ]
-    if baseline:
-        # An overview may mention several unrelated facts in the same answer.
-        # Prefer a specific policy only when its question covers more query terms.
-        if not supported or len(words & supported[0][0].question) <= len(
-            words & baseline.question
-        ):
-            return baseline
+    # An overview may mention several unrelated facts in the same answer.
+    # Prefer a specific policy only when its question covers more query terms.
+    if baseline and (
+        not supported
+        or len(words & supported[0][0].question) <= len(words & baseline.question)
+    ):
+        return baseline
     if not supported:
         raise Problem("not_found", "No FAQ answers this question.")
     if len(supported) > 1 and supported[0][1] - supported[1][1] < 0.06:

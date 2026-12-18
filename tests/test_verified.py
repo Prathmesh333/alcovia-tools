@@ -12,13 +12,13 @@ from contract import Problem
 def index_for(monkeypatch, *scores):
     monkeypatch.setenv("FAQ_MODE", "lexical")
     rows = [
-        dict(
-            faq_id=str(i),
-            question=f"Can I change my mentor {i}?",
-            answer="Ask the coordinator.",
-            audience="all",
-            updated_at="2026-01-01",
-        )
+        {
+            "faq_id": str(i),
+            "question": f"Can I change my mentor {i}?",
+            "answer": "Ask the coordinator.",
+            "audience": "all",
+            "updated_at": "2026-01-01",
+        }
         for i in range(len(scores))
     ]
     index = faq.current(rows, False)
