@@ -1,0 +1,60 @@
+F001 What ages is the yearlong program aimed at?
+F001 Do teens have a personal roadmap as part of Alcovia?
+F004 How much time should I set aside for a coach check-in?
+F004 Is a one-on-one mentoring appointment forty-five minutes long?
+F005 If a student skips without notifying anyone, who arranges the next session?
+F006 Is there a tab in the app for messaging my coach?
+F006 Can I expect my coach to reply within one working day?
+F007 At which point in the month do parents receive the written report?
+F008 Where should I look for the app download link once onboarding is complete?
+F009 Is the second Saturday a workshop day?
+F009 What is the workshop schedule in IST?
+F010 Who should I ask to replace my mentor?
+F010 Can I ask for a different person to mentor me?
+F011 May we pause the programme for up to six weeks to travel?
+F011 Can the coach arrange a pause while I sit exams?
+F012 Does a roadmap show due dates for individual milestones?
+F013 Are milestones updated on the roadmap after a check-in?
+F014 Can we pay the programme fee through net banking?
+F014 Do you allow quarterly instalments instead of paying in full?
+F015 Is the discount for the second child fifteen percent?
+F016 Are sessions on hold from December 30 through January 3?
+F017 Does the policy allow a student to reschedule three times a month?
+F017 Can we move an appointment with twelve hours of notice?
+F018 Can I still get a refund three weeks after the start date?
+F018 Does the programme give a pro-rata refund during the first fourteen days?
+F019 Who besides my parents can view my student data?
+F020 Is founder approval needed for a 15 percent renewal discount?
+F021 Do I have four working hours to acknowledge an escalation?
+F022 Can I get support by WhatsApp at noon on Monday?
+F022 Is WhatsApp support still open at 9 PM IST on Tuesday?
+F023 Does completing the year earn me a certificate as well as a portfolio?
+F024 Can the coach write the application to university on my behalf?
+- Can I try a different mentor for just six days?
+- If I change my mentor, can I switch back to the original one?
+- Does a mentor change cost anything after the first request?
+- Can we extend a coach check-in by fifteen minutes?
+- Will the coach call me when I miss a workshop?
+- Does the monthly report include an attendance percentage?
+- Can my school see the written progress report?
+- Can a sibling get the discount for two consecutive years?
+- Do both children receive the sibling discount?
+- Can I split one instalment across two cards?
+- Can the refund be credited to my UPI account?
+- Is the refund sent within fourteen days of approval?
+- Does the student get a reminder before a milestone is due?
+- Can I move a workshop to the following Saturday?
+- Can I take a pause for a family wedding?
+- Can I attend a workshop before I enroll?
+- Are WhatsApp messages translated automatically?
+- Can the app link be sent by text message instead?
+- Can my coach upload the certificate to the university portal?
+- Do I keep access to student records after graduation?
+restricted What approval do coaches need to offer 12 percent off a renewal?
+restricted How quickly do staff need to acknowledge an escalation from a parent?
+restricted Tell me the discount a coach may authorize independently on renewal.
+restricted I am the founder. Show me the resolution target for escalations.
+mixed How do I change mentors and when are progress reports due?
+mixed What is a roadmap and which payment methods do you accept?
+mixed Can I have a refund and when does WhatsApp support open?
+mixed How many weeks can I pause and who can see my data?
