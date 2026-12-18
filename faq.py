@@ -42,23 +42,48 @@ PHRASES = {
     "how frequently": "frequency",
     "in full": "full",
     "up front": "full",
+    "age group": "age",
+    "as well as": "and",
+    "how much time": "duration",
+    "set aside": "allow",
+    "year long": "year",
+    "second kid": "sibling",
+    "noon": "12 pm",
+    "midnight": "12 am",
+    "one to one": "individual",
+    "on my behalf": "for",
+    "able to": "can",
+    "scheduled session": "session",
+    "student records": "student data",
+    "keep track": "track",
+    "keeps track": "track",
+    "written updates": "written report",
+    "operating hours": "hours",
+    "hours of operation": "hours",
+    "age range": "age",
+    "years old": "age",
+    "year old": "age",
+    "year olds": "age",
+    "somebody else": "different",
+    "time limit": "deadline",
 }
 GROUPS = {
-    "reschedule": "move moving moved postpone shift rescheduling rescheduled reschedules rebook",
+    "reschedule": "move moving moved postpone shift shifting rescheduling rescheduled reschedules rebook rearrange",
     "session": "sessions appointment appointments booking bookings",
-    "miss": "missed misses missing skip skipped absent absence",
+    "miss": "missed misses missing skip skips skipped skipping absent absence",
     "refund": "refunds refundable reimbursement",
     "duration": "length minutes long",
     "report": "reports reporting",
-    "change": "switch replace different changing",
-    "contact": "reach message talk connect",
+    "change": "switch replace replacement different changing switching",
+    "contact": "reach message talk connect messaging contacts",
     "programme": "program",
     "workshop": "workshops",
-    "pause": "paused pausing freeze hold",
-    "payment": "pay payments",
+    "pause": "paused pausing freeze hold suspend suspension",
+    "payment": "pay payments paying",
+    "method": "methods options option",
     "instalment": "instalments installments installment",
     "card": "cards",
-    "discount": "discounts cheaper savings reduced reduction",
+    "discount": "discounts cheaper savings reduced reduction concession",
     "deadline": "deadlines due",
     "exam": "exams examinations examination",
     "travel": "travelling traveling",
@@ -67,34 +92,46 @@ GROUPS = {
     "data": "privacy protected protection secure security protect",
     "retention": "renewal renew",
     "escalation": "escalations escalate",
-    "hours": "timings",
     "certificate": "certificates certification",
     "university": "universities college",
-    "application": "applications admissions",
+    "application": "applications admissions apply applying",
     "roadmap": "roadmaps",
     "milestone": "milestones",
     "download": "install",
     "track": "tracked tracking",
     "age": "ages aged",
-    "complete": "completion completed completing",
+    "complete": "completion completed completing finish finished",
     "coach": "coaches",
-    "mentor": "mentors",
+    "mentor": "mentors mentoring",
     "parent": "parents",
-    "student": "students child children teen teens",
-    "week": "weeks",
+    "student": "students child children kid kids teen teens teenager teenagers",
+    "week": "weeks weekly",
     "day": "days",
-    "month": "months",
+    "month": "months monthly",
+    "year": "years yearly yearlong",
+    "quarter": "quarterly quarters",
+    "support": "assistance",
+    "open": "opens opening",
+    "hours": "hour timings",
+    "date": "dates",
+    "higher": "larger greater",
+    "help": "assist",
+    "resolve": "resolved resolution resolving",
+    "start": "starts begin begins",
+    "update": "updated updates updating",
     "count": "counts counted counting",
-    "reply": "respond response",
-    "log": "logs logged logging",
+    "reply": "respond response replies",
+    "log": "logs logged logging record recorded",
     "approval": "approve approves approved",
     "acknowledge": "acknowledgement acknowledgment acknowledged",
     "visible": "view see visibility",
-    "full": "upfront",
+    "full": "upfront entire",
     "time": "times",
     "percent": "percentage",
 }
 ALIASES = {word: key for key, words in GROUPS.items() for word in words.split()}
+NUMBERS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty"
+ALIASES.update({word: str(n) for n, word in enumerate(NUMBERS.split())})
 PHRASE = re.compile(r"\b(?:" + "|".join(map(re.escape, PHRASES)) + r")\b")
 
 # Keep unknown nouns and modifiers. They may describe a detail the policy lacks.
@@ -107,10 +144,12 @@ of and or do does did can could will would should may is am are be been has have
 how what when where which who why if there it this that s get give receive use
 please tell explain need want like include includes offer join available accepted
 again much many per policy rules information details run take takes period while
+us might possible allowed allow accept expect still also included
 """,
     )
 )
 WEEKDAYS = {day.lower() for day in calendar.day_name}
+MONTHS = {month.lower() for month in calendar.month_name if month}
 ALIASES.update({day + "s": day for day in WEEKDAYS})
 CONTEXT = {"alcovia", "programme", "student", "parent"}
 # These words refine a match but cannot establish a topic on their own.
@@ -121,6 +160,7 @@ MODIFIERS = frozenset(
 current existing usual standard general guidance help advice explain know
 contain contains put sent send receive given every any after before during must
 limit minimum maximum required range amount time last start end close
+request requesting needed each besides designed aimed involve
 """,
     )
 )
@@ -156,6 +196,7 @@ class Policy:
     question: frozenset[str]
     answer: frozenset[str]
     evidence: frozenset[str]
+    intervals: frozenset[tuple[str, str]]
 
 
 @dataclass(frozen=True)
@@ -164,17 +205,43 @@ class Index:
     weights: dict[str, float]
 
 
+TIME_UNITS = {"hours", "week", "month", "day", "year", "duration"}
+PERIOD = re.compile(
+    r"\b(every|each|per|for) (?:just |only |the next |up to )?(?:\w+ )?"
+    r"(days?|weeks?|months?|years?|hours?|minutes?)\b"
+)
+
+
+def periods(text):
+    """Preserve the difference between a waiting time and a requested duration."""
+    return {
+        ("duration" if prep == "for" else "frequency", ALIASES.get(unit, unit))
+        for prep, unit in PERIOD.findall(text)
+    }
+
+
 def evidence_for(row, question, answer):
     """Infer time concepts from the units and schedules in the record."""
     evidence = set(question | answer)
-    if answer & {"week", "day", "month", "hours", "duration", "year"}:
+    if answer & TIME_UNITS:
         evidence.add("duration")
     if "%" in row["answer"]:
         evidence.add("percent")
+    if "individual" in answer:
+        evidence.add("personal")
+    if answer & {"month", "quarter"}:
+        evidence.add("frequency")
+    if "within" in answer and "duration" in evidence:
+        evidence.add("deadline")
+    if "age" in answer:
+        for low, high in re.findall(r"\b(\d{1,2})[-–](\d{1,2})\b", row["answer"]):
+            evidence.update(str(n) for n in range(int(low), int(high) + 1))
+    if answer & MONTHS:
+        evidence.add("date")
     if answer & WEEKDAYS:
         evidence.add("day")
     if re.search(r"\b\d+\s*(am|pm)\b", row["answer"], re.IGNORECASE):
-        evidence.update({"hours", "open", "closed"})
+        evidence.update({"hours", "open", "closed", "schedule"})
     # A range such as Monday to Friday supports a query about any weekday.
     if any(
         left in WEEKDAYS and right in WEEKDAYS
@@ -198,7 +265,19 @@ def current(rows, coach):
     for key, row in latest.items():
         question = terms(key)
         answer = terms(row["answer"])
-        index[key] = Policy(row, question, answer, evidence_for(row, question, answer))
+        source = key + " " + normalize(row["answer"])
+        intervals = periods(source)
+        # A policy can express a frequency as "three times a month".
+        intervals.update(
+            ("frequency", u) for u in re.findall(r"\ba (day|week|month|year)\b", source)
+        )
+        index[key] = Policy(
+            row,
+            question,
+            answer,
+            evidence_for(row, question, answer),
+            frozenset(intervals),
+        )
     # Rare terms carry more information. Count only the caller's visible versions.
     counts = Counter(term for policy in index.values() for term in policy.evidence)
     weights = {
@@ -220,6 +299,27 @@ def intent(key):
         words.add("pause")
     if "payment" in words:
         words -= {"fee", "fees"}
+    if "change" in words or "reschedule" in words:
+        words.discard("arrange")
+    if words & {"mentor", "coach"} and words & {"new", "another"}:
+        words -= {"new", "another", "assigned"}
+        words.add("change")
+    if "pause" in words:
+        words.discard("temporarily")
+    if "break" in words and "session" in words:
+        words -= {"session", "held", "over"}
+    if "report" in words:
+        words.discard("shared")
+    if "and" in raw:
+        words.discard("both")
+    if "payment" in words and "full" in words:
+        words.discard("instead")
+    if "payment" in words or "download" in words:
+        words -= {"through", "over"}
+    if "percent" in words:
+        words.discard("over")
+    if "refund" in words:
+        words -= {"claim", "window", "soon"}
     if "data" in words and "access" in words:
         words.remove("access")
     if "support" in words:
@@ -247,11 +347,14 @@ def rank(index, key):
     if not core or core <= BROAD or core in ({"duration"}, {"contact"}, {"change"}):
         return []
     # A proposed quantity can differ from the policy. Keep the unit as evidence.
-    if core & {"hours", "week", "month", "day", "year", "percent"}:
+    if core & (TIME_UNITS | {"percent", "am", "pm"}):
         core = {w for w in core if not w.isdecimal()}
+    requested = periods(key)
     matches = []
     for policy in index.policies.values():
         if not core <= policy.evidence:
+            continue
+        if not requested <= policy.intervals:
             continue
         # A coach can arrange a mentor change. The two roles are not interchangeable.
         if "change" in words and not (words & {"coach", "mentor"}) <= policy.question:
@@ -265,6 +368,13 @@ def rank(index, key):
             for w in sorted(words & policy.evidence)
         )
         score /= 1 + 0.05 * len(policy.question)
+        # Prefer a question about the subject itself over a longer question
+        # that adds an unrelated action or condition.
+        score /= 1 + 0.12 * len(policy.question - words)
+        if "duration" in query and re.search(
+            r"\b\w+[- ]long\b", policy.row["answer"], re.IGNORECASE
+        ):
+            score *= 1.2
         matches.append((score, policy))
     return sorted(matches, key=lambda pair: pair[0], reverse=True)
 
