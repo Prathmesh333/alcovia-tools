@@ -1,5 +1,47 @@
 # Alcovia assistant tools
 
+## MiniLM with natural language inference
+
+**Decision — Keep this experiment separate.** The new mode passed five more cases than lexical search on the [60 fresh questions](benchmarks/nli_blind.txt). It still missed 24 of 32 answerable questions. Its response time at the 95th percentile rose from 5.44 to 40.37 ms. Small changes in wording also changed whether it returned a policy.
+
+The service first checks visible lexical matches. For unresolved or indirect matches, MiniLM ranks up to three policies. The verifier checks time expressions and word coverage. If neither lexical search nor those checks select a policy, the service can call a quantized [DeBERTa NLI model](https://huggingface.co/Xenova/nli-deberta-v3-xsmall). It scores a proposed claim against the policy question and answer. For open questions, it scores a statement that the policy answers the question. This is a heuristic. A high score does not prove that the policy applies.
+
+### Six methods on the same questions
+
+| Method | Previous /100 | First /64 | Second /40 | Fresh /60 | Correct policy /32 fresh | Fresh p95 |
+|---|---:|---:|---:|---:|---:|---:|
+| Lexical | 73 | 36 | 23 | 31 | 3 | 5.44 ms |
+| MiniLM alone | 74 | 41 | 30 | 39 | 28 | 11.02 ms |
+| Full-precision hybrid | 79 | 41 | 28 | 36 | 12 | 10.49 ms |
+| 8-bit hybrid | 73 | 38 | 23 | 33 | 5 | 7.81 ms |
+| Term verification | 78 | 39 | 25 | 31 | 3 | 11.60 ms |
+| Term verification plus NLI | 82 | 39 | 25 | 36 | 8 | 40.37 ms |
+
+I froze the implementation at `af449ab` before writing the fresh cases. I committed the questions and labels at `d02e064` before running the comparison. I wrote these tests myself. The previous 100 cases include 20 service checks. The other three sets test FAQ search only.
+
+### Review the decisions
+
+The [case review](benchmarks/review.csv) contains 244 FAQ questions, the original labels, related policies, source text and all six decisions. A dash in the expected column means that no policy fully answers the request. The benchmark accepts refusal or clarification for these cases, restricted questions and mixed requests. A related policy can still be useful. The benchmark measures whether a single policy answers the question under the caller’s permissions.
+
+- **Temporary mentor.** F010 is relevant. It gives the time to arrange a change. It does not say whether a temporary placement is possible. The NLI model scored the temporary placement claim at 0.985. A separate duration check blocked “for two weeks” but missed “for the next two weeks.” The tool returned F010 verbatim in the latter case. It never generated a promise.
+- **Fresh cases 2 and 41.** F012 describes a personal roadmap, while F001 confirms that the program includes one. F015 names the second child as the discount recipient. It does not explicitly exclude the first child. The original labels remain available for comparison.
+- **Earlier tests.** F007 describes reports for parents. The test asking how a child receives a report checks topic relevance only. F014 lists cards without naming credit or debit cards. The tests assume that both are included. These interpretations limit what a passing test establishes.
+
+The MiniLM shortlist contained the correct policy for all 32 answerable fresh questions when evaluated separately. This diagnostic includes questions that production logic would resolve before retrieval. The NLI mode passed all 161 original tests, 11 earlier verifier tests, 3 new tests and 260 separate historical checks.
+
+### Reproduce the experiment
+
+Run these commands in Bash from the repository root with [uv](https://docs.astral.sh/uv/getting-started/installation/). The downloader checks the model files against pinned SHA-256 digests. The 8-bit MiniLM comparison requires an AVX2-capable x86 processor.
+
+```sh
+uv run --locked --extra semantic python model_files.py
+FAQ_MODE=nli FAQ_REQUIRE_MODEL=1 uv run --locked --extra semantic python -m pytest -q
+uv run --locked --extra semantic python -m benchmarks.compare benchmarks/nli_blind.txt
+FAQ_MODE=nli FAQ_REQUIRE_MODEL=1 uv run --locked --extra semantic uvicorn main:app
+```
+
+The comparison prints JSON for all six modes. The 260 external checks ran separately. The following section records the earlier experiment.
+
 ## Two-stage FAQ experiment
 
 **Decision — Keep lexical search on main.** The verifier improved the scores on both new sets, but it still accepted an unsupported request. A change that takes two weeks to arrange does not imply that a student can have a replacement mentor for two weeks.
