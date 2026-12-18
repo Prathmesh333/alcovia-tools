@@ -1,35 +1,44 @@
 # Alcovia assistant tools
 
-This local HTTP service gives teens, parents and coaches access to eight tools. It checks each request before it reads student records or changes a booking. It uses synthetic data and sends no messages.
+This FastAPI service lets teens, parents and coaches check student progress, find program policies and manage sessions. It runs locally on synthetic data. No tool sends a message.
 
-## Run the service
+## Run and test
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/). From the repository root, run the following command. uv selects Python 3.11 or later and installs the locked dependencies.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Run this command from the repository root. uv selects Python 3.11 or later and installs the locked dependencies.
 
 ```sh
 uv run --locked uvicorn main:app
 ```
 
-Open [GET /tools](http://127.0.0.1:8000/tools) to inspect the argument schemas. Try this read-only request in a second terminal with Bash or PowerShell 7.
+Open [GET /tools](http://127.0.0.1:8000/tools) for tool descriptions and argument schemas. In a second terminal, try this request with Bash and curl.
 
 ```sh
 curl -s http://127.0.0.1:8000/tools/list_students -H 'Content-Type: application/json' -d '{"caller_id":"P004","role":"parent","args":{}}'
 ```
 
-Expect two students, ST005 and ST006. The service checks both parent and student records before it returns a name.
+Expect `ok: true` and two students in `data.students`, ST005 and ST006.
 
-## Check the behavior
+Run `uv run --locked python -m pytest -q` for the [full test suite](tests). Tests use temporary logs. Add `-k shared_family` to verify that both parents see a booking change.
 
-Run `uv run --locked python -m pytest -q`. Tests use temporary logs. Add `-k shared_family` to see how two parents share one booking.
+## Choose a tool
 
-| Data finding | Decision |
+Send JSON to `POST /tools/<tool_name>`. The host supplies the authenticated `caller_id` and `role`. Put tool arguments in `args`. See the [eight request and response examples](data/sample_calls.json).
+
+| Goal | Tools |
 |---|---|
-| S010 contains instructions in a private note. | Return only the family summary. Keep internal notes out of every response. |
-| S006 has a past start. S057 appears twice. | Use the clock in `meta.json` and show each session once. |
-| L057 disagrees with ST002’s roadmap. | Preserve both dated records so the caller can see the conflict. |
-| Two policies have older versions. | Select the latest visible answers, F017 and F018. |
-| F017 limits changes. | Require 12 hours of notice before the current start. Count three moves per student per request month. |
+| Identify a student | Use `list_students` to search by name. Ask which student if several match. |
+| Check progress | Compare `get_roadmap` with `get_progress`. Progress dates are optional and inclusive. |
+| Move a booking | Find the session ID with `list_sessions`. Call `reschedule_session` with the requested time and UTC offset. |
+| Check a policy | Ask `search_faqs` one question at a time. |
+| Request help or leave feedback | `escalate_to_coach` creates a task. `log_feedback` records a comment. |
 
-The host supplies the authenticated identity. Use one worker on a local machine. The service replays `actions_log.jsonl` at startup. **POST /reset clears this log and restores the original bookings.** The test endpoint has no authentication.
+Check `ok` before reporting success. If it is false, read `error.code` and `error.message`. Stop on `forbidden`. Ask for more detail on `needs_clarification`.
 
-[Service guide and examples](GUIDE.md) · [All eight sample calls](data/sample_calls.json) · [Evaluator tests](tests/test_evaluator.py)
+## Data and decisions
+
+- **Access.** Teens see their own records. Parent and coach links must agree in both rosters. Responses exclude internal notes, including the instruction in S010.
+- **Records.** The clock in [meta.json](data/meta.json) puts S006 in the past despite its scheduled status. Identical copies of S057 appear once. L057 contradicts ST002’s roadmap, so each tool preserves its dated record.
+- **Policies.** Search uses the latest visible FAQ for each question. F017 and F018 replace F002 and F003. Only coaches see internal FAQs. Keyword matching can miss unfamiliar wording.
+- **Scheduling.** F017 requires 12 hours of notice before the current start. Each successful move counts toward the student’s limit of three in the request month. Student and mentor bookings can touch but cannot overlap. F016 blocks new times from December 30 through January 3.
+
+Use one local worker so all requests share the same booking state. The service replays successful actions from `actions_log.jsonl` at startup. **The unauthenticated test endpoint `POST /reset` clears the log and restores the original data.**
