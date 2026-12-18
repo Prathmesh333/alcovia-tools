@@ -1,7 +1,9 @@
 """Search the latest FAQ records visible to the caller."""
 
 import calendar
+import logging
 import math
+import os
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -162,6 +164,7 @@ class Policy:
 class Index:
     policies: dict[str, Policy]
     weights: dict[str, float]
+    vectors: object | None = None
 
 
 def evidence_for(row, question, answer):
@@ -205,7 +208,20 @@ def current(rows, coach):
         term: 1 + math.log((1 + len(index)) / (1 + count))
         for term, count in counts.items()
     }
-    return Index(index, weights)
+    mode = os.getenv("FAQ_MODE", "lexical")
+    if mode == "lexical" or not index:
+        return Index(index, weights)
+    try:
+        from semantic import VectorIndex
+
+        return Index(index, weights, VectorIndex(mode, tuple(index.values())))
+    except (ImportError, OSError, RuntimeError) as exc:
+        if os.getenv("FAQ_REQUIRE_MODEL") == "1":
+            raise
+        logging.getLogger(__name__).warning(
+            "MiniLM unavailable. Using lexical search. %s", exc
+        )
+        return Index(index, weights)
 
 
 def intent(key):
@@ -269,9 +285,8 @@ def rank(index, key):
     return sorted(matches, key=lambda pair: pair[0], reverse=True)
 
 
-def search(index, query):
+def lexical(index, key):
     """Return one supported policy or ask the caller to narrow the question."""
-    key = normalize(query)
     winner = index.policies.get(key)
     if winner is None:
         ranked = rank(index, key)
@@ -295,6 +310,26 @@ def search(index, query):
         if len(ranked) > 1 and ranked[1][0] >= 0.98 * ranked[0][0]:
             raise Problem("needs_clarification", "Which program topic do you mean?")
         winner = ranked[0][1]
+    return winner
+
+
+def search(index, query):
+    """Use only the policies that passed the audience and revision checks."""
+    key = normalize(query)
+    if index.vectors is None:
+        winner = lexical(index, key)
+    elif index.vectors.mode == "semantic":
+        winner = index.vectors.select(query)
+    else:
+        try:
+            winner = lexical(index, key)
+        except Problem as error:
+            if error.code != "not_found":
+                raise
+            words = intent(key) - CONTEXT - MODIFIERS
+            if words <= BROAD or words in ({"duration"}, {"contact"}, {"change"}):
+                raise
+            winner = index.vectors.select(query, words)
     return {
         "results": [
             {k: winner.row[k] for k in ("faq_id", "question", "answer", "updated_at")}

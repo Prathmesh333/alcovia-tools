@@ -1,5 +1,29 @@
 # Alcovia assistant tools
 
+## MiniLM experiment
+
+This branch compares four retrieval modes. The default remains `lexical`. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from the repository root.
+
+```sh
+uv run --locked --extra semantic python model_files.py
+uv run --locked --extra semantic python -m benchmarks.compare
+```
+
+The first command downloads a pinned [MiniLM model](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) and tokenizer into the user cache. The files use about 114 MB. Set `FAQ_MODELS` to select another folder. The service uses local CPU inference. The quantized model targets x86 CPUs with AVX2.
+
+Set `FAQ_MODE` before startup to select a mode. Use `uv run --locked --extra semantic uvicorn main:app` for model runs. Missing model files or dependencies trigger lexical fallback. Set `FAQ_REQUIRE_MODEL=1` to fail startup instead. The benchmark requires the selected model.
+
+| Mode | Retrieval | Existing tests | Earlier checks | New cases | FAQ p95 |
+|---|---|---:|---:|---:|---:|
+| lexical | Original word and spelling scores | 161/161 | 260/260 | 73/100 | 2.93 ms |
+| semantic | Full precision, cosine similarity | 125/161 | 225/260 | 74/100 | 7.43 ms |
+| hybrid | Lexical first, then full precision with word coverage | 158/161 | 257/260 | 79/100 | 7.52 ms |
+| quantized | Lexical first, then 8-bit inference with stricter evidence checks | 161/161 | 260/260 | 73/100 | 6.11 ms |
+
+The [benchmark](benchmarks/compare.py) runs 20 service checks and [80 FAQ cases](benchmarks/questions.txt). It scores each case once. The latency column shows the 95th percentile of three warm passes through FastAPI TestClient on the evaluation machine. The earlier external suites ran separately.
+
+For 44 answerable questions, the four modes retrieved 17, 39, 25 and 17 correct policies respectively. For the other 36 questions, the service should decline or ask for clarification. The full-precision hybrid incorrectly applied individual session duration to group mentoring and sibling discounts to cousins. The quantized hybrid produced no additional correct answers. Retain the lexical baseline.
+
 This FastAPI service lets teens, parents and coaches check student progress, find program policies and manage sessions. It runs locally on synthetic data. No tool sends a message.
 
 ## Run and test

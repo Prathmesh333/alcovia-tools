@@ -4,5 +4,12 @@ version = "1.0.0"
 requires-python = ">=3.11"
 dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.34,<1", "tzdata", "pydantic>=2.10,<3"]
 
+[project.optional-dependencies]
+semantic = [
+    "numpy>=2,<3",
+    "onnxruntime>=1.21,<2",
+    "tokenizers>=0.21,<1",
+]
+
 [dependency-groups]
 dev = ["pytest", "httpx2", "jsonschema", "ruff"]
