@@ -1,12 +1,30 @@
+import json
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
+from starlette.exceptions import HTTPException
 
 from contract import Call, Problem, catalog
 from service import Service
+
+
+def unique_fields(pairs):
+    # A repeated field can change the caller or the action during JSON decoding.
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return obj
+
+
+async def check_json(request: Request):
+    # FastAPI keeps only the last value. Check the original bytes before dispatch.
+    try:
+        json.loads(await request.body(), object_pairs_hook=unique_fields)
+    except (ValueError, RecursionError):
+        raise RequestValidationError([]) from None
 
 
 def error(code, message, status=200):
@@ -18,10 +36,19 @@ def error(code, message, status=200):
 def create_app(service):
     app = FastAPI()
 
+    @app.exception_handler(HTTPException)
+    async def transport_error(request, exc):
+        if exc.status_code == 400:
+            return error("invalid_request", "Send a valid JSON object.")
+        return error(
+            "not_found", "Check the endpoint and HTTP method.", exc.status_code
+        )
+
     @app.exception_handler(RequestValidationError)
     async def malformed(request, exc):
         return error(
-            "invalid_request", "Supply caller_id, role and args in a JSON object."
+            "invalid_request",
+            "Supply caller_id, role and args once each. Use unique JSON fields.",
         )
 
     @app.exception_handler(OSError)
@@ -41,7 +68,7 @@ def create_app(service):
         service.reset()
         return {"ok": True, "data": {}}
 
-    @app.post("/tools/{name}")
+    @app.post("/tools/{name}", dependencies=[Depends(check_json)])
     def invoke(name: str, call: Call):
         try:
             return {"ok": True, "data": service.call(name, call)}

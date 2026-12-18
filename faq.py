@@ -24,6 +24,7 @@ PHRASES = {
     "what is the programme": "overview programme",
     "change my session": "reschedule",
     "change a session": "reschedule",
+    "no sessions": "winter break",
     "session timings": "session duration",
     "check in": "check",
     "who can see": "privacy",
@@ -108,59 +109,110 @@ def supported(words):
         "scholarship",
     }:
         return False
+    if "payment" in words and words & {
+        "details",
+        "update",
+        "failed",
+        "failure",
+        "history",
+    }:
+        return False
+    if "workshop" in words and words & {"venue", "where", "location", "miss"}:
+        return False
+    if "whatsapp" in words and words & {"number", "phone"}:
+        return False
     processing = {"take", "takes", "processing", "arrive", "processed"}
     return not ("refund" in words and words & processing)
 
 
-def search(index, query):
-    key = normalize(query)
+def query_terms(key):
     words = terms(key)
     if not supported(words):
         raise Problem("not_found", "No FAQ answers this question.")
-    if key in index:
-        winner = index[key]
-    else:
+    # A general verb needs an object. Keep explicit policy terms on their own.
+    raw = set(key.split())
+    booking = raw & {
+        "session",
+        "sessions",
+        "appointment",
+        "booking",
+        "class",
+        "appointments",
+    }
+    if booking and "change" in words and words & {"time", "date", "day", "slot"}:
+        words = (words - {"change"}) | {"reschedule"}
+    if not booking and not any(w.startswith("reschedul") for w in raw):
+        words -= {"reschedule", "miss"}
+    if "break" not in words and not booking:
+        words.discard("winter")
+    if "data" in words and not raw & {
+        "privacy",
+        "protect",
+        "protected",
+        "protection",
+        "secure",
+        "security",
+        "safe",
+        "access",
+        "visible",
+        "see",
+        "information",
+    }:
+        words.discard("data")
+    if "download" in words and "app" not in words:
+        raise Problem("not_found", "No FAQ answers this question.")
+    return words
+
+
+def relevance(words, question, row):
+    q = policy_terms(question)
+    shared = words & q & TOPICS
+    if not shared or shared <= {"discount", "frequency"}:
+        return 0
+    if "change" in shared and "mentor" not in words:
+        return 0
+    if "contact" in shared and "coach" not in words:
+        return 0
+    if shared <= {"hours", "support"} and not words & {"whatsapp", "support"}:
+        return 0
+    if shared == {"support"} and len(words) > 1:
+        return 0
+    if "duration" in shared and not words & {
+        "session",
+        "sessions",
+        "mentor",
+        "check",
+    }:
+        return 0
+    if (
+        "progress" in shared
+        and "frequency" in q
+        and not words & {"report", "frequency", "parents", "parent"}
+    ):
+        return 0
+    if shared == {"programme"} and ("overview" not in words or "alcovia" not in q):
+        return 0
+    return (
+        5 * len(shared)
+        + len(words & q & {"mentor", "coach", "session", "parent", "app"})
+        + len(words & policy_terms(row["answer"]) & TOPICS)
+    )
+
+
+def search(index, query):
+    key = normalize(query)
+    winner = index.get(key)
+    if winner is None:
+        words = query_terms(key)
         ranked = []
         for question, row in index.items():
-            q = policy_terms(question)
-            shared = words & q & TOPICS
-            if not shared or shared <= {"discount", "frequency"}:
-                continue
-            if "change" in shared and "mentor" not in words:
-                continue
-            if "contact" in shared and "coach" not in words:
-                continue
-            if shared <= {"hours", "support"} and not words & {"whatsapp", "support"}:
-                continue
-            if shared == {"support"} and len(words) > 1:
-                continue
-            if "duration" in shared and not words & {
-                "session",
-                "sessions",
-                "mentor",
-                "check",
-            }:
-                continue
-            if (
-                "progress" in shared
-                and "frequency" in q
-                and not words & {"report", "frequency", "parents", "parent"}
-            ):
-                continue
-            if shared == {"programme"} and (
-                "overview" not in words or "alcovia" not in q
-            ):
-                continue
-            score = (
-                5 * len(shared)
-                + len(words & q & {"mentor", "coach", "session", "parent", "app"})
-                + len(words & policy_terms(row["answer"]) & TOPICS)
-            )
-            ranked.append((score, row))
+            score = relevance(words, question, row)
+            if score:
+                ranked.append((score, row))
         if not ranked:
             raise Problem("not_found", "No FAQ answers this question.")
         ranked.sort(key=lambda pair: pair[0], reverse=True)
-        if len(ranked) > 1 and ranked[0][0] == ranked[1][0]:
+        if len(ranked) > 1 and (ranked[0][0] == ranked[1][0] or words & {"and", "or"}):
             raise Problem("needs_clarification", "Which program topic do you mean?")
         winner = ranked[0][1]
     return {

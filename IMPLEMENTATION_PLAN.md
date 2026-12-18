@@ -1,5 +1,7 @@
 # Alcovia assistant tools | Engineering and test plan
 
+> This document records the original design options. Use the [README](README.md) for startup and the [service guide](GUIDE.md) for the implemented rules. The service uses uv. It does not require Docker.
+
 **Decision for the first build** — Use Python, FastAPI and Pydantic with one worker, indexed in-memory records, a local JSONL action log and deterministic FAQ search. Start with authorization and the eight public examples. Spend the remaining time on action sequences, retrieval quality and tool descriptions. No UI, live model or outbound messaging.
 
 **Why this order** — Privacy violations cap the whole submission at 50%. Hidden checks account for 40%, our tests 25%, model-facing design 20%, and code quality plus README 15%. A fast answer for the wrong student is a failure. The hidden script contains over 50 checks, including sequences. Its exact assertions are unknown.

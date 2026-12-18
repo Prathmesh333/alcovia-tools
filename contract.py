@@ -89,11 +89,11 @@ TOOLS = {
     ),
     "search_faqs": (
         Search,
-        "Find the current program policy for the caller. If no answer matches, say so. If the question is ambiguous, ask for one topic.",
+        "Find a program policy for the caller. This tool does not change a booking. For not_found, say the FAQ has no answer. For needs_clarification, ask for one topic.",
     ),
     "reschedule_session": (
         Move,
-        "Move one session only when the caller requests a specific time. Confirm the session and time if unclear. If the time conflicts, ask for another time.",
+        "Move a scheduled session only on request. Get its ID from list_sessions. Ask for the exact time if unclear. If the time conflicts, ask for another time. Each successful move counts toward the monthly limit.",
     ),
     "escalate_to_coach": (
         Task,
@@ -111,7 +111,7 @@ def catalog():
         {
             "name": name,
             "description": description
-            + " If access is forbidden, stop. If the request is invalid, correct the arguments before you retry.",
+            + " For forbidden, stop. For invalid_request, check the arguments and the error message before you retry.",
             "parameters": model.model_json_schema(),
         }
         for name, (model, description) in TOOLS.items()
