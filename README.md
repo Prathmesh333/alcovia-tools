@@ -1,5 +1,44 @@
 # Alcovia assistant tools
 
+## Two-stage FAQ experiment
+
+**Decision — Keep lexical search on main.** The verifier improved the scores on both new sets, but it still accepted an unsupported request. A change that takes two weeks to arrange does not imply that a student can have a replacement mentor for two weeks.
+
+The service uses lexical search by default. In `verified` mode, it keeps exact matches and requests for clarification. For missing or indirect matches, MiniLM retrieves the three closest policies visible to the caller. The verifier checks key terms, quantities and qualifiers against each policy. It rejects weak matches and requests clarification for close scores. A lexical result can still stand if no candidate has stronger support in its question.
+
+| Method | Original tests /161 | Earlier checks /260 | Previous set /100 | [First set](benchmarks/holdout.txt) /64 | [Second set](benchmarks/confirmation.txt) /40 | Wrong policies on new sets | Second set p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Lexical | 161 | 260 | 73 | 36 | 23 | 0 | 4.75 ms |
+| MiniLM alone | 125 | 225 | 74 | 41 | 30 | 23 | 9.17 ms |
+| Full-precision hybrid | 158 | 257 | 79 | 41 | 28 | 1 | 9.20 ms |
+| 8-bit hybrid | 161 | 260 | 73 | 38 | 23 | 0 | 6.70 ms |
+| Verified MiniLM | 161 | 260 | 78 | 39 | 25 | 0 | 7.49 ms |
+
+The previous set includes 20 service checks. Both new sets contain only FAQ questions. Each correct policy or appropriate refusal earns one point. Wrong policies exclude missed answers. The timing column shows the 95th percentile across three runs after warm-up.
+
+I wrote each new set after freezing the code. I revised the verifier after separate checks exposed errors with frequency and privacy. The first set scored 39 both before and after that revision. The second set tested the revised code. The temporary mentor example came from a later check outside both sets.
+
+MiniLM placed the expected policy in the top three for all 58 answerable questions across the two new sets. The service returned the correct policy for 18. An additional check that gave the verifier every visible policy with equal scores also produced 39 and 25 points. These results do not establish a benefit from vector ranking on the new sets.
+
+<details>
+<summary><strong>Reproduce the comparison on this branch</strong></summary>
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/). The first command downloads the pinned MiniLM files. The 8-bit model targets x86 processors with AVX2. Run the commands from the repository root in Bash.
+
+```sh
+uv run --locked --extra semantic python model_files.py
+FAQ_MODE=verified FAQ_REQUIRE_MODEL=1 uv run --locked --extra semantic python -m pytest -q
+uv run --locked --extra semantic python -m benchmarks.compare
+uv run --locked --extra semantic python -m benchmarks.compare benchmarks/holdout.txt
+uv run --locked --extra semantic python -m benchmarks.compare benchmarks/confirmation.txt
+```
+
+The test suite now includes 11 additional verifier tests. The 260 earlier external checks ran separately. The benchmark requires the model files and reports individual decisions as JSON. To run the service with verification enabled, use `FAQ_MODE=verified FAQ_REQUIRE_MODEL=1 uv run --locked --extra semantic uvicorn main:app`. Without the strict setting, missing model files or dependencies trigger lexical search.
+
+</details>
+
+## Service on main
+
 [Assignment](https://github.com/gaurav-alcovia/sde-intern-take-home/blob/main/ASSIGNMENT.md) · [Original data](https://github.com/gaurav-alcovia/sde-intern-take-home/tree/main/data) · [Eight example calls](data/sample_calls.json) · [Tests](tests) · [MiniLM experiment](https://github.com/Prathmesh333/alcovia-tools/pull/1)
 
 This FastAPI service gives Alcovia’s assistant eight tools to help teens, parents and coaches. The assistant can check a student’s progress, find program policies, reschedule sessions, record feedback and request help from a coach.
