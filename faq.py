@@ -1,8 +1,11 @@
 """Search the latest FAQ records visible to the caller."""
 
 import calendar
+import math
 import re
+from collections import Counter
 from dataclasses import dataclass
+from difflib import get_close_matches
 
 from contract import Problem
 
@@ -35,6 +38,10 @@ PHRASES = {
     "mobile app": "app",
     "access to": "access",
     "how fast": "duration",
+    "how quickly": "duration",
+    "how frequently": "frequency",
+    "in full": "full",
+    "up front": "full",
 }
 GROUPS = {
     "reschedule": "move moving moved postpone shift rescheduling rescheduled reschedules rebook",
@@ -51,7 +58,7 @@ GROUPS = {
     "payment": "pay payments",
     "instalment": "instalments installments installment",
     "card": "cards",
-    "discount": "discounts cheaper savings",
+    "discount": "discounts cheaper savings reduced reduction",
     "deadline": "deadlines due",
     "exam": "exams examinations examination",
     "travel": "travelling traveling",
@@ -77,8 +84,15 @@ GROUPS = {
     "week": "weeks",
     "day": "days",
     "month": "months",
-    "count": "counts",
+    "count": "counts counted counting",
     "reply": "respond response",
+    "log": "logs logged logging",
+    "approval": "approve approves approved",
+    "acknowledge": "acknowledgement acknowledgment acknowledged",
+    "visible": "view see visibility",
+    "full": "upfront",
+    "time": "times",
+    "percent": "percentage",
 }
 ALIASES = {word: key for key, words in GROUPS.items() for word in words.split()}
 PHRASE = re.compile(r"\b(?:" + "|".join(map(re.escape, PHRASES)) + r")\b")
@@ -99,6 +113,17 @@ again much many per policy rules information details run take takes period while
 WEEKDAYS = {day.lower() for day in calendar.day_name}
 ALIASES.update({day + "s": day for day in WEEKDAYS})
 CONTEXT = {"alcovia", "programme", "student", "parent"}
+# These words refine a match but cannot establish a topic on their own.
+MODIFIERS = frozenset(
+    re.findall(
+        r"\w+",
+        """
+current existing usual standard general guidance help advice explain know
+contain contains put sent send receive given every any after before during must
+limit minimum maximum required range amount time last start end close
+""",
+    )
+)
 BROAD = {
     "mentor",
     "coach",
@@ -129,15 +154,23 @@ def terms(text):
 class Policy:
     row: dict
     question: frozenset[str]
+    answer: frozenset[str]
     evidence: frozenset[str]
 
 
-def evidence_for(row, question):
+@dataclass(frozen=True)
+class Index:
+    policies: dict[str, Policy]
+    weights: dict[str, float]
+
+
+def evidence_for(row, question, answer):
     """Infer time concepts from the units and schedules in the record."""
-    answer = terms(row["answer"])
     evidence = set(question | answer)
-    if answer & {"week", "day", "month", "hours", "duration"}:
+    if answer & {"week", "day", "month", "hours", "duration", "year"}:
         evidence.add("duration")
+    if "%" in row["answer"]:
+        evidence.add("percent")
     if answer & WEEKDAYS:
         evidence.add("day")
     if re.search(r"\b\d+\s*(am|pm)\b", row["answer"], re.IGNORECASE):
@@ -164,8 +197,15 @@ def current(rows, coach):
     index = {}
     for key, row in latest.items():
         question = terms(key)
-        index[key] = Policy(row, question, evidence_for(row, question))
-    return index
+        answer = terms(row["answer"])
+        index[key] = Policy(row, question, answer, evidence_for(row, question, answer))
+    # Rare terms carry more information. Count only the caller's visible versions.
+    counts = Counter(term for policy in index.values() for term in policy.evidence)
+    weights = {
+        term: 1 + math.log((1 + len(index)) / (1 + count))
+        for term, count in counts.items()
+    }
+    return Index(index, weights)
 
 
 def intent(key):
@@ -186,22 +226,45 @@ def intent(key):
         words.discard("contact")
     if "refund" in words and raw & {"take", "takes"}:
         words.add("processing")
-    return words - CONTEXT or words & {"alcovia", "programme"}
+    return words
 
 
-def rank(index, words):
-    """Require evidence for every detail. Prefer matches in the policy question."""
-    if not words or words <= BROAD or words in ({"duration"}, {"contact"}, {"change"}):
+def correct_spelling(word, weights):
+    """Correct only long words with one close match in the visible vocabulary."""
+    if len(word) < 6 or word in weights or word in MODIFIERS:
+        return word
+    near = get_close_matches(word, weights, n=2, cutoff=0.88)
+    return near[0] if len(near) == 1 else word
+
+
+def rank(index, key):
+    """Combine weighted word coverage with question overlap and spelling similarity."""
+    query = intent(key)
+    words = {correct_spelling(w, index.weights) for w in query}
+    core = words - MODIFIERS - CONTEXT
+    if not core or core == {"duration"}:
+        core |= words & {"alcovia", "programme"}
+    if not core or core <= BROAD or core in ({"duration"}, {"contact"}, {"change"}):
         return []
+    # A proposed quantity can differ from the policy. Keep the unit as evidence.
+    if core & {"hours", "week", "month", "day", "year", "percent"}:
+        core = {w for w in core if not w.isdecimal()}
     matches = []
-    for policy in index.values():
-        if not words <= policy.evidence:
+    for policy in index.policies.values():
+        if not core <= policy.evidence:
             continue
         # A coach can arrange a mentor change. The two roles are not interchangeable.
         if "change" in words and not (words & {"coach", "mentor"}) <= policy.question:
             continue
-        # For answer-only matches, prefer a focused question over a broader one.
-        score = (len(words & policy.question), -len(policy.question))
+        # Prefer explicit question matches. Give less weight to context and corrections.
+        score = sum(
+            index.weights[w]
+            * (2 if w in policy.question else 1 if w in policy.answer else 0.5)
+            * (1 if w in core else 0.25)
+            * (1 if w in query else 0.85)
+            for w in sorted(words & policy.evidence)
+        )
+        score /= 1 + 0.05 * len(policy.question)
         matches.append((score, policy))
     return sorted(matches, key=lambda pair: pair[0], reverse=True)
 
@@ -209,15 +272,27 @@ def rank(index, words):
 def search(index, query):
     """Return one supported policy or ask the caller to narrow the question."""
     key = normalize(query)
-    winner = index.get(key)
+    winner = index.policies.get(key)
     if winner is None:
-        ranked = rank(index, intent(key))
+        ranked = rank(index, key)
         if not ranked:
             parts = re.split(r"\b(?:and|or)\b", key)
-            if len(parts) > 1 and all(rank(index, intent(part)) for part in parts):
-                raise Problem("needs_clarification", "Which program topic do you mean?")
+            if len(parts) > 1:
+                choices = [rank(index, part) for part in parts]
+                if all(choices):
+                    raise Problem(
+                        "needs_clarification", "Which program topic do you mean?"
+                    )
+                # For two alternatives about one subject, one policy may resolve the choice.
+                if (
+                    len(parts) == 2
+                    and "or" in key.split()
+                    and (intent(parts[0]) & intent(parts[1])) - CONTEXT - BROAD
+                ):
+                    ranked = choices[0] or choices[1]
+        if not ranked:
             raise Problem("not_found", "No FAQ answers this question.")
-        if len(ranked) > 1 and ranked[0][0] == ranked[1][0]:
+        if len(ranked) > 1 and ranked[1][0] >= 0.98 * ranked[0][0]:
             raise Problem("needs_clarification", "Which program topic do you mean?")
         winner = ranked[0][1]
     return {

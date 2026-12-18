@@ -123,6 +123,82 @@ def test_new_policy_can_supply_a_missing_detail():
 @pytest.mark.parametrize(
     "query, expected",
     [
+        ("What is the age range for the programme?", "F001"),
+        ("How long does the programme last?", "F001"),
+        ("How many minutes does a one-on-one mentor session last?", "F004"),
+        ("Will a missed session be counted as used?", "F005"),
+        ("How can I message the guidance coach?", "F006"),
+        ("How frequently are progress reports sent to parents?", "F007"),
+        ("Can my coach help if I need the download link again?", "F008"),
+        ("Are workshops held every Saturday?", "F009"),
+        ("Can I replace my current mentor?", "F010"),
+        ("Is there a limit on how many weeks I can pause?", "F011"),
+        ("Can the program be put on hold for travel?", "F011"),
+        ("What does a student roadmap contain?", "F012"),
+        ("Who logs progress after a check-in?", "F013"),
+        ("Can I pay the full amount upfront?", "F014"),
+        ("What percentage discount does a sibling get?", "F015"),
+        ("Do siblings get a reduced fee?", "F015"),
+        ("When does the winter break end?", "F016"),
+        ("How many times a month may I move a session?", "F017"),
+        ("Is 24 hours notice required to reschedule?", "F017"),
+        ("Minimum notice to reschedule a session", "F017"),
+        ("Is it a full refund or a partial refund?", "F018"),
+        ("Can mentors see student data?", "F019"),
+        ("What time does WhatsApp support close?", "F022"),
+        ("Do students receive a certificate after completing the year?", "F023"),
+        ("Who can approve a higher retention discount?", "F020"),
+        ("How many working hours to acknowledge an escalation?", "F021"),
+        ("How quickly must escalations be resolved?", "F021"),
+    ],
+)
+def test_natural_policy_questions(call, query, expected):
+    caller = "C03" if expected in {"F020", "F021"} else "P010"
+    result = call("search_faqs", caller, query=query)
+    assert result["ok"], result
+    assert result["data"]["results"][0]["faq_id"] == expected
+
+
+def test_ranking_uses_visible_records_and_survives_reordering():
+    import faq
+
+    def record(key, question, answer, audience="all"):
+        return {
+            "faq_id": key,
+            "question": question,
+            "answer": answer,
+            "updated_at": "2026-02-08",
+            "audience": audience,
+        }
+
+    lending = record("A", "Can I borrow microscopes?", "The library has microscopes.")
+    storage = record(
+        "B", "Where is the library?", "You can borrow microscopes at the library."
+    )
+    private = record("C", "How do I borrow a microscpe?", "Staff only.", "internal")
+    for rows in ([lending, storage, private], [private, storage, lending]):
+        index = faq.current(rows, coach=False)
+        hit = faq.search(index, "How do I borrow a microscpe?")
+        assert hit["results"][0]["answer"] == lending["answer"]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Can the workshop be streamed in French?",
+        "Can I receive my certificate by courier?",
+        "Can I reschedule a mentor session by SMS?",
+        "What is the cancellation penalty for missing a session?",
+        "Can I pay in weekly instalments?",
+    ],
+)
+def test_unverified_details_block_related_answers(call, query):
+    assert not call("search_faqs", "P010", query=query)["ok"]
+
+
+@pytest.mark.parametrize(
+    "query, expected",
+    [
         ("What ages can join Alcovia?", "F001"),
         ("Is net banking accepted?", "F014"),
         ("Does the programme include a portfolio at completion?", "F023"),

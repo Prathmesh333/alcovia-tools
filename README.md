@@ -38,7 +38,7 @@ Check `ok` before reporting success. If it is false, read `error.code` and `erro
 
 - **Access.** Teens see their own records. Parent and coach links must agree in both rosters. Responses exclude internal notes, including the instruction in S010.
 - **Records.** The clock in [meta.json](data/meta.json) puts S006 in the past despite its scheduled status. Identical copies of S057 appear once. L057 contradicts ST002’s roadmap, so each tool preserves its dated record.
-- **Policies.** Search indexes the latest visible questions and answers. F017 and F018 replace F002 and F003. Only coaches see internal FAQs. If no record covers the requested details, search returns `not_found`. Unfamiliar wording can still cause misses.
+- **Policies.** Search indexes the latest visible questions and answers. Only coaches see internal FAQs. Exact questions take priority. Otherwise, search checks key details, tolerates minor spelling errors and gives rare words more weight. Close matches can trigger a clarification request.
 - **Scheduling.** F017 requires 12 hours of notice before the current start. Each successful move counts toward the student’s limit of three in the request month. Student and mentor bookings can touch but cannot overlap. F016 blocks new times from December 30 through January 3.
 
 Use one local worker so all requests share the same booking state. The service replays successful actions from `actions_log.jsonl` at startup. **The unauthenticated test endpoint `POST /reset` clears the log and restores the original data.**
