@@ -62,3 +62,42 @@ class VectorIndex:
         answers = self.answers @ vector
         scores = np.maximum(questions, 0.35 * questions + 0.65 * answers)
         return [(float(scores[i]), self.policies[i]) for i in np.argsort(-scores)]
+
+
+class CrossEncoder:
+    """Score the query and each candidate together in one local batch."""
+
+    def __init__(self):
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 2
+        self.session = ort.InferenceSession(
+            str(local_file("rerank.onnx")), opts, providers=["CPUExecutionProvider"]
+        )
+        self.tokenizer = Tokenizer.from_file(str(local_file("rerank.json")))
+        self.tokenizer.enable_padding()
+
+    def rank(self, query, candidates):
+        pairs = [
+            (query, p.row["question"] + " " + p.row["answer"]) for _, p in candidates
+        ]
+        batch = self.tokenizer.encode_batch(pairs)
+        if any(len(t.ids) > 512 for t in batch):
+            return []
+        inputs = {
+            "input_ids": np.array([t.ids for t in batch], dtype=np.int64),
+            "attention_mask": np.array(
+                [t.attention_mask for t in batch], dtype=np.int64
+            ),
+            "token_type_ids": np.array([t.type_ids for t in batch], dtype=np.int64),
+        }
+        scores = self.session.run(None, inputs)[0].reshape(-1)
+        ranked = [
+            (float(score), sim, p)
+            for score, (sim, p) in zip(scores, candidates, strict=True)
+        ]
+        return sorted(ranked, key=lambda item: item[0], reverse=True)
+
+
+@lru_cache(maxsize=1)
+def cross_encoder():
+    return CrossEncoder()

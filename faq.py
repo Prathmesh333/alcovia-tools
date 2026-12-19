@@ -206,6 +206,7 @@ class Index:
     policies: dict[str, Policy]
     weights: dict[str, float]
     vectors: object | None = None
+    reranker: object | None = None
 
 
 TIME_UNITS = {"hours", "week", "month", "day", "year", "duration"}
@@ -288,11 +289,17 @@ def current(rows, coach):
         for term, count in counts.items()
     }
     vectors = None
-    if index and os.getenv("FAQ_MODE", "lexical") == "parallel":
+    mode = os.getenv("FAQ_MODE", "lexical")
+    reranker = None
+    if index and mode in ("parallel", "rerank"):
         from semantic import VectorIndex
 
         vectors = VectorIndex(tuple(index.values()))
-    return Index(index, weights, vectors)
+        if mode == "rerank":
+            from semantic import cross_encoder
+
+            reranker = cross_encoder()
+    return Index(index, weights, vectors, reranker)
 
 
 def intent(key):
@@ -458,21 +465,151 @@ def recover(key, ranked):
     return policy
 
 
+# These words express a comparison or describe how to read a rule.
+# They do not introduce another actor, communication channel or service.
+COMPARISON = frozenset(
+    [
+        "above",
+        "below",
+        "over",
+        "under",
+        "before",
+        "after",
+        "past",
+        "within",
+        "beyond",
+        "earlier",
+        "later",
+        "less",
+        "more",
+        "longer",
+        "shorter",
+        "than",
+        "same",
+        "enough",
+        "only",
+        "first",
+        "second",
+        "third",
+        "fourth",
+        "last",
+        "half",
+        "twice",
+        "once",
+        "single",
+        "whole",
+        "full",
+        "nearly",
+        "exactly",
+        "just",
+        "too",
+        "versus",
+        "between",
+        "equal",
+        "least",
+        "most",
+        "greater",
+        "lower",
+        "higher",
+        "big",
+        "small",
+        "large",
+        "size",
+        "maximum",
+        "minimum",
+    ]
+)
+PRESENTATION = frozenset(
+    [
+        "part",
+        "parts",
+        "point",
+        "target",
+        "measured",
+        "cover",
+        "covers",
+        "show",
+        "shows",
+        "listed",
+        "stated",
+        "describe",
+        "describes",
+        "eligible",
+        "qualify",
+        "qualifies",
+        "serve",
+        "serves",
+        "lets",
+        "means",
+        "way",
+        "given",
+        "giving",
+        "take",
+        "taking",
+        "required",
+        "require",
+        "applies",
+        "apply",
+        "handling",
+        "handles",
+        "obtain",
+        "arrange",
+        "arranging",
+        "arrive",
+        "arrives",
+        "family",
+        "families",
+        "another",
+        "person",
+        "annual",
+    ]
+)
+
+
+def relevance(key, ranked):
+    """Require both a relevant passage and evidence for the requested detail."""
+    if not ranked:
+        return None
+    score, similarity, policy = ranked[0]
+    if score < 0 or similarity < 0.32 or (len(ranked) > 1 and score - ranked[1][0] < 2):
+        return None
+    words = intent(key) - CONTEXT - MODIFIERS - GRAMMAR
+    if words <= BROAD or not periods(key) <= policy.intervals:
+        return None
+    # A proposed value can contradict a policy. Keep the dimension of the value.
+    missing = words - policy.evidence - COMPARISON - PRESENTATION
+    if any(t.isdigit() for t in policy.evidence) or "%" in policy.row["answer"]:
+        missing = {t for t in missing if not t.isdigit()}
+    if policy.evidence & TIME_UNITS:
+        missing -= TIME_UNITS
+    if missing or not words & policy.evidence:
+        return None
+    return policy
+
+
 def search(index, query):
-    """Run both rankings independently. Preserve an exact match or clarification."""
+    """Keep direct matches and clarifications. Rerank only unresolved queries."""
     key = normalize(query)
     future = None
-    if index.vectors and key not in index.policies and len(query) <= 240:
+    if (
+        index.vectors
+        and not index.reranker
+        and key not in index.policies
+        and len(query) <= 240
+    ):
         future = POOL.submit(index.vectors.rank, query)
     try:
         winner = lexical(index, key)
     except Problem as error:
-        if future is None:
-            raise
-        ranked = future.result()
         if error.code != "not_found":
             raise
-        winner = recover(key, ranked)
+        if index.reranker and len(query) <= 240:
+            shortlist = index.vectors.rank(query)[:5]
+            winner = relevance(key, index.reranker.rank(query, shortlist))
+        elif future is not None:
+            winner = recover(key, future.result())
+        else:
+            raise
         if winner is None:
             raise
     else:
