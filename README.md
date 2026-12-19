@@ -1,6 +1,6 @@
 # Alcovia assistant tools
 
-> **Experimental branch.** Parallel FAQ retrieval tied the current service on the blind evaluation. We kept [main](https://github.com/Prathmesh333/alcovia-tools/tree/main) unchanged. [Compare all eight methods](#faq-evaluation).
+> **Experimental branch.** MiniLM reranking tied the current service on the blind evaluation. We kept [main](https://github.com/Prathmesh333/alcovia-tools/tree/main) unchanged. [Compare all nine methods](#faq-evaluation).
 
 [Assignment](https://github.com/gaurav-alcovia/sde-intern-take-home/blob/main/ASSIGNMENT.md) · [Original data](https://github.com/gaurav-alcovia/sde-intern-take-home/tree/main/data) · [Eight example calls](data/sample_calls.json) · [FAQ results](#faq-evaluation) · [Tests](tests) · [MiniLM experiment](https://github.com/Prathmesh333/alcovia-tools/pull/1)
 
@@ -58,7 +58,7 @@ The service rejects times that overlap another booking for the student or mentor
 
 `search_faqs` keeps the latest version of each question that the caller can see. Only coaches can search internal policies. [Lexical search](faq.py) first checks for an exact match. The matcher groups related word forms, corrects minor spelling errors and gives rare terms more weight. It favors policies that address the question directly. It also checks time expressions. A two-week wait for a mentor change does not establish whether a temporary assignment is available.
 
-The solid arrows show the search on `main`. The dashed arrows show the experiment in [draft PR #1](https://github.com/Prathmesh333/alcovia-tools/pull/1). The hybrid tried MiniLM when lexical search found no match and the question was specific enough. If lexical search requested clarification, the hybrid skipped MiniLM.
+The solid arrows show the service on [main](https://github.com/Prathmesh333/alcovia-tools/tree/main). The dashed arrows show the optional reranker on this branch. Only an unresolved query of up to 240 characters reaches the models. Both models run locally.
 
 ```mermaid
 flowchart LR
@@ -66,10 +66,11 @@ flowchart LR
     rank -->|Clear match| answer(["Return policy"])
     rank -->|Close scores| ask(["Ask for clarification"])
     rank -->|No match| miss(["Return not_found"])
-    rank -.->|Specific query, no match| model["<b>MiniLM · PR #1</b><br/>Compare meaning<br/>and key terms"]
-    model -.->|Strong match| answer
-    model -.->|Near tie| ask
-    model -.->|Weak match| miss
+    rank -.->|No match| model["MiniLM<br/>Top five visible policies"]
+    model -.-> cross["Cross-encoder<br/>Score each query and policy pair"]
+    cross -.-> gate{"Score, margin and evidence"}
+    gate -.->|Pass| answer
+    gate -.->|Fail| miss
 
     classDef source fill:#173252,stroke:#6288B5,color:#FFFFFF
     classDef search fill:#DBEAFE,stroke:#3975C6,color:#123E77
@@ -82,66 +83,71 @@ flowchart LR
     class answer found
     class ask clarify
     class miss absent
-    class model trial
+    class model,cross,gate trial
     linkStyle default stroke:#788BA4,stroke-width:2px
 ```
 
 ## FAQ evaluation
 
-We froze the parallel matcher at [1fd3014](https://github.com/Prathmesh333/alcovia-tools/commit/1fd3014) before writing [60 new questions](benchmarks/parallel_blind.tsv). We committed the questions and expected results before running the comparison. The same author designed the experiment and the questions. These are local stress tests.
+**Decision.** The reranker led on the historical cases but tied the current service on the new questions. MiniLM alone performed best on the new set. We kept the experiment separate because it did not win on both sets.
 
-**Decision.** The parallel method improved the reviewed score by three cases. It tied revised lexical search on the blind set and finished behind MiniLM alone. We required a win on both sets, passing tests and no additional incorrect or unsafe results.
+We froze the [implementation](https://github.com/Prathmesh333/alcovia-tools/commit/3550cc1) before writing the [60 blind questions](benchmarks/relevance_blind.tsv). We committed the expected results before running the comparison. The same author designed the system and the questions. These local results measure performance on this sample.
 
-| Method | Reviewed (336) | Blind (60) | Blind correct policies | Blind partial | Blind incorrect |
+| Method | Historical (396) | Blind (60) | Blind correct policies | Blind partial | Blind incorrect |
 |---|---:|---:|---:|---:|---:|
-| Parallel lexical + MiniLM | 286 | 24 | 1 | 0 | 0 |
-| Revised lexical | 283 | 24 | 1 | 0 | 0 |
-| Original lexical | 199 | 24 | 1 | 0 | 0 |
-| MiniLM alone | 225 | 36 | 26 | 13 | 1 |
-| Full-precision hybrid | 229 | 28 | 7 | 2 | 0 |
-| 8-bit hybrid | 208 | 25 | 2 | 0 | 0 |
-| MiniLM with term checks | 210 | 24 | 1 | 0 | 0 |
-| MiniLM with natural language inference | 218 | 25 | 2 | 0 | 0 |
+| MiniLM with relevance reranking | **339** | 24 | 1 | 0 | 0 |
+| Parallel lexical + MiniLM | 310 | 24 | 1 | 0 | 0 |
+| Revised lexical (main) | 307 | 24 | 1 | 0 | 0 |
+| Original lexical | 223 | 23 | 0 | 0 | 0 |
+| MiniLM alone | 261 | **36** | 26 | 13 | 2 |
+| Full-precision hybrid | 257 | 25 | 4 | 2 | 0 |
+| 8-bit hybrid | 233 | 23 | 0 | 0 | 0 |
+| MiniLM with term checks | 234 | 23 | 0 | 0 | 0 |
+| MiniLM with natural language inference | 243 | 24 | 1 | 0 | 0 |
 
-The [grader](benchmarks/compare.py) counts correct policy matches, appropriate refusals and clarification requests for multiple topics. Partial matches earn no credit. It checks every result against the latest policy visible to the caller. All methods passed all 20 service checks. No method returned an unsafe record.
+The [grader](benchmarks/compare.py) counts correct policy matches, appropriate refusals and requests for clarification on multi-topic questions. Partial matches earn no credit. It checks every result against the latest policy visible to the caller. All nine methods passed the 20 service checks. None returned an unsafe record.
 
-The reviewed set combines [276 earlier cases](benchmarks/previous.tsv) with [60 follow-up questions](benchmarks/fresh.tsv). We changed two expectations after manual review. We used F019 for school access to progress reports and F015 for whether both children receive the sibling discount. We kept the original expectations for five ambiguous cases.
+The historical set combines [276 earlier cases](benchmarks/previous.tsv), [60 follow-up questions](benchmarks/fresh.tsv) and [60 cases from the parallel experiment](benchmarks/parallel_blind.tsv). The manual review changed two expected policies to F019 for school access and F015 for the second child discount. Five ambiguous cases retain their earlier labels. These questions informed development.
 
-### What the parallel method does
+### Why the reranker missed relevant policies
 
-The diagram above describes the earlier experiment. This branch runs lexical ranking and local MiniLM inference concurrently for non-exact queries up to 240 characters. Both use the same current, role-filtered records. An exact match bypasses the model. Longer queries use lexical search alone.
+The blind score includes one correct policy, 20 appropriate refusals and three clarifications. The service missed 35 single-policy questions and one multi-topic request.
 
-The lexical result or clarification takes priority. If lexical search finds no match, the service combines MiniLM similarity (80%) with term coverage (20%). It requires a score of at least 0.62 and a lead of at least 0.07 over the runner-up. The winning policy must also cover the remaining query terms and time constraints.
+1. Lexical search answered one of the 36 single-policy questions directly.
+2. MiniLM included the expected policy in its top five for all 35 remaining questions.
+3. The MS MARCO MiniLM cross-encoder ranked the expected policy first in 31 of those 35 cases.
+4. The final checks rejected all 35 candidates. For 26, the only failed check was term coverage.
 
-**Why the blind score was low.** This set tests paraphrases, comparisons and proposed values outside policy limits. The parallel method retrieved only one of 36 expected policies. It declined all 20 unsupported or restricted requests and asked for clarification on three of four multi-topic questions.
+For example, the question “Can I request a refund 21 days after the programme started?” needs F018. The cross-encoder ranked F018 first. The final check rejected the word “started” even though the policy specifies the programme start date.
 
-For example, a parent asked whether ten hours of notice was enough to reschedule. F017 gives the twelve-hour minimum. The matcher rejected the question because it required evidence for the proposed value. A future version should distinguish a value to compare from a condition that the policy must support.
+[The reranker](faq.py) requires a nonnegative cross-encoder score, a cosine similarity of at least 0.32 and a lead of at least two score units. It also checks the requested time interval and remaining terms. This last step still rejects ordinary paraphrases. Removing all checks would also admit unrelated results.
 
 ### Reproduce the comparison
 
 Use a full Git clone with the experiment branches available. The [runner](benchmarks/parallel.py) reads each frozen retrieval implementation from Git and uses the same service and benchmark files for all methods.
 
-Run these commands in Bash. The first command exports the pinned model downloader from the earlier experiment. The downloader verifies the model files and stores them in the user cache. The comparison writes a new CSV file. Choose a different output name if the file exists.
+Run these commands in Bash. The first two commands fetch the pinned models for the earlier methods and this branch. The downloader verifies the model files and stores them in the user cache. The comparison writes a new CSV file. Choose a different output name if the file exists.
 
 ```sh
 git show 32ab263:model_files.py | uv run --locked --extra semantic python -
+uv run --locked --extra semantic python model_files.py
 uv run --locked --extra semantic python -m benchmarks.parallel comparison.csv
 ```
 
-To run only this branch's experimental service, download the two MiniLM files and enable parallel retrieval.
+To run only this branch's experimental service, download both models and enable reranking.
 
 ```sh
 uv run --locked --extra semantic python model_files.py
-FAQ_MODE=parallel uv run --locked --extra semantic uvicorn main:app
+FAQ_MODE=rerank uv run --locked --extra semantic uvicorn main:app
 ```
 
 ## Run the tests
 
-The default service uses lexical search. After downloading MiniLM, run the second command to test the parallel path. Both modes use temporary action logs.
+The default service uses lexical search. After downloading MiniLM, run the second command to test the reranker. Both modes use temporary action logs.
 
 ```sh
 uv run --locked python -m pytest -q
-FAQ_MODE=parallel uv run --locked --extra semantic python -m pytest -q
+FAQ_MODE=rerank uv run --locked --extra semantic python -m pytest -q
 ```
 
 Add `-k shared_family` to run the [shared booking test](tests/test_actions.py). It checks that both parents see the updated time, another family cannot change the booking and a reset restores the original schedule.
