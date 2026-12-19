@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 METHODS = {
+    "rerank": ("3550cc1", "rerank"),
     "parallel": ("1fd3014", "parallel"),
     "revised": ("d8e6b3a", "lexical"),
     "original": ("32ab263", "lexical"),
@@ -56,10 +57,10 @@ def run(destination):
             counts = Counter(
                 c["grade"]
                 for c in report["cases"]
-                if (c["group"] == "parallel_blind") == blind
+                if (c["group"] == "relevance_blind") == blind
             )
             passed = sum(counts[k] for k in ("correct", "declined", "clarified"))
-            print("blind" if blind else "reviewed", passed, dict(counts), flush=True)
+            print("blind" if blind else "historical", passed, dict(counts), flush=True)
     keys = ["group", "caller", "query", "expected", "related"]
     with destination.open("x", encoding="utf-8-sig", newline="") as output:
         writer = csv.writer(output)
