@@ -2,8 +2,10 @@
 
 import calendar
 import math
+import os
 import re
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from difflib import get_close_matches
 
@@ -203,6 +205,7 @@ class Policy:
 class Index:
     policies: dict[str, Policy]
     weights: dict[str, float]
+    vectors: object | None = None
 
 
 TIME_UNITS = {"hours", "week", "month", "day", "year", "duration"}
@@ -284,7 +287,12 @@ def current(rows, coach):
         term: 1 + math.log((1 + len(index)) / (1 + count))
         for term, count in counts.items()
     }
-    return Index(index, weights)
+    vectors = None
+    if index and os.getenv("FAQ_MODE", "lexical") == "parallel":
+        from semantic import VectorIndex
+
+        vectors = VectorIndex(tuple(index.values()))
+    return Index(index, weights, vectors)
 
 
 def intent(key):
@@ -379,9 +387,8 @@ def rank(index, key):
     return sorted(matches, key=lambda pair: pair[0], reverse=True)
 
 
-def search(index, query):
+def lexical(index, key):
     """Return one supported policy or ask the caller to narrow the question."""
-    key = normalize(query)
     winner = index.policies.get(key)
     if winner is None:
         ranked = rank(index, key)
@@ -405,6 +412,72 @@ def search(index, query):
         if len(ranked) > 1 and ranked[1][0] >= 0.98 * ranked[0][0]:
             raise Problem("needs_clarification", "Which program topic do you mean?")
         winner = ranked[0][1]
+    return winner
+
+
+# Bound concurrent CPU inference across requests. Lexical ranking runs on the caller.
+POOL = ThreadPoolExecutor(max_workers=2)
+# Discourse words can lower lexical coverage without adding a policy constraint.
+GRAMMAR = frozenset(
+    [
+        "they",
+        "them",
+        "very",
+        "both",
+        "find",
+        "look",
+        "let",
+        "say",
+        "said",
+        "exactly",
+        "really",
+        "even",
+        "actually",
+        "provide",
+        "provides",
+        "trying",
+    ]
+)
+
+
+def recover(key, ranked):
+    """Fuse semantic similarity and term coverage without dropping constraints."""
+    words = intent(key) - MODIFIERS - CONTEXT - GRAMMAR
+    if not ranked or words <= BROAD or words in ({"duration"}, {"contact"}, {"change"}):
+        return None
+    candidates = []
+    for similarity, policy in ranked:
+        coverage = len(words & policy.evidence) / len(words)
+        candidates.append((0.8 * similarity + 0.2 * coverage, policy))
+    candidates.sort(key=lambda pair: pair[0], reverse=True)
+    score, policy = candidates[0]
+    if score < 0.62 or (len(candidates) > 1 and score - candidates[1][0] < 0.07):
+        return None
+    if not periods(key) <= policy.intervals or not words <= policy.evidence:
+        return None
+    return policy
+
+
+def search(index, query):
+    """Run both rankings independently. Preserve an exact match or clarification."""
+    key = normalize(query)
+    future = None
+    if index.vectors and key not in index.policies and len(query) <= 240:
+        future = POOL.submit(index.vectors.rank, query)
+    try:
+        winner = lexical(index, key)
+    except Problem as error:
+        if future is None:
+            raise
+        ranked = future.result()
+        if error.code != "not_found":
+            raise
+        winner = recover(key, ranked)
+        if winner is None:
+            raise
+    else:
+        if future is not None:
+            future.result()
     return {
         "results": [
             {k: winner.row[k] for k in ("faq_id", "question", "answer", "updated_at")}
