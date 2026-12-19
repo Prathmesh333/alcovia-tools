@@ -65,7 +65,12 @@ class Service:
         meta = read("meta")
         self.zone = ZoneInfo(meta["timezone"])
         self.now = datetime.fromisoformat(meta["now"]).astimezone(self.zone)
-        self.students = {s["student_id"]: s for s in read("students")}
+        students = {s["student_id"]: s for s in read("students")}
+        # The roster needs relationship IDs only while we build the access list.
+        self.students = {
+            sid: fields(s, "student_id name grade coach_id status")
+            for sid, s in students.items()
+        }
         # A parent or coach needs a matching link in both records.
         self.scope = {("teen", sid): {sid} for sid in self.students}
         for role, roster in (("parent", "parents"), ("coach", "coaches")):
@@ -76,7 +81,7 @@ class Service:
                     for sid in person["student_ids"]
                     if sid in self.students
                     and (
-                        caller in self.students[sid]["parent_ids"]
+                        caller in students[sid]["parent_ids"]
                         if role == "parent"
                         else caller == self.students[sid]["coach_id"]
                     )
@@ -101,7 +106,12 @@ class Service:
         self.original = {}
         self.by_student = defaultdict(set)
         self.by_mentor = defaultdict(set)
-        for row in read("sessions"):
+        for source in read("sessions"):
+            # Retain the mentor ID for overlap checks. Drop private notes at ingestion.
+            row = fields(
+                source,
+                "session_id student_id mentor_id type mentor_name start duration_min status summary_for_family",
+            )
             key = row["session_id"]
             row["start"] = (
                 datetime.fromisoformat(row["start"]).astimezone(self.zone).isoformat()

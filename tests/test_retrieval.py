@@ -143,3 +143,13 @@ def test_two_topics_need_both_policies_or_clarification():
             grade("mixed", "F004 F018", {"ok": False, "error": {"code": code}}, visible)
             == expected
         )
+
+
+@pytest.mark.parametrize("verb", ["began", "started"])
+def test_refund_lookup_accepts_a_date_outside_the_window(call, verb):
+    result = call(
+        "search_faqs",
+        "P001",
+        query=f"Are refunds available 25 days after the programme {verb}?",
+    )
+    assert result["data"]["results"][0]["faq_id"] == "F018"
