@@ -6,6 +6,7 @@ from conftest import read
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
+from benchmarks.compare import grade, references
 from main import create_app
 from service import DATA, Service
 
@@ -22,6 +23,12 @@ def test_all_samples_and_published_schemas(client):
         Draft202012Validator(schema).validate(sample["request"]["args"])
         assert schema["additionalProperties"] is False
         result = client.post("/tools/" + name, json=sample["request"]).json()
+        if name == "search_faqs":
+            first = sample["response"]["data"]["results"][0]
+            visible = references(sample["request"]["role"] == "coach")
+            assert grade(first["faq_id"], "-", result, visible) == "correct"
+            assert result["data"]["results"][0] == first
+            continue
         for kind in ("task", "feedback"):
             if kind in result.get("data", {}):
                 key = kind + "_id"
@@ -58,7 +65,11 @@ def test_wrong_role_unknown_caller_and_malformed_body(client):
         ("get_progress", {"to": "2026-01-01", "from": "2026-02-01"}),
         ("get_progress", {"to": 123}),
         ("list_sessions", {"status": "cancelled"}),
-        ("escalate_to_coach", {"reason": "help", "summary": " ", "coach_id": "C02"}),
+        ("escalate_to_coach", {"reason": "help", "summary": " "}),
+        (
+            "escalate_to_coach",
+            {"reason": "help", "summary": "Please call.", "coach_id": "C02"},
+        ),
     ],
 )
 def test_invalid_arguments(call, name, args):
@@ -94,10 +105,19 @@ def test_scope_matrix(call, service):
         + [p["parent_id"] for p in read("parents")]
         + [c["coach_id"] for c in read("coaches")]
     )
-    allowed = {
-        s["student_id"]: {s["student_id"], s["coach_id"], *s["parent_ids"]}
-        for s in students
-    }
+    allowed = {s["student_id"]: {s["student_id"]} for s in students}
+    for role, source in (("parent", "parents"), ("coach", "coaches")):
+        for adult in read(source):
+            uid = adult[role + "_id"]
+            for student in students:
+                sid = student["student_id"]
+                linked = (
+                    uid in student["parent_ids"]
+                    if role == "parent"
+                    else uid == student["coach_id"]
+                )
+                if linked and sid in adult["student_ids"]:
+                    allowed[sid].add(uid)
     denied_students = denied_sessions = 0
     for caller in callers:
         visible = {sid for sid, people in allowed.items() if caller in people}

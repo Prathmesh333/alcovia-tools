@@ -86,28 +86,30 @@ flowchart LR
 
 ### Why we kept lexical search
 
-On [60 new questions](benchmarks/fresh.tsv), the revised matcher returned 22 of 36 expected policies. The previous version returned 14. Both declined or requested clarification on all 24 remaining cases. MiniLM alone found 28 expected policies, but it also returned 13 partial matches and two incorrect results.
+On the [60-question evaluation](benchmarks/fresh.tsv), the revised matcher found 22 of 36 expected policies. It declined 20 unsupported or restricted requests and asked for clarification on four multi-topic questions. MiniLM alone found 28 expected policies but returned 14 partial matches and one incorrect result.
 
 <details>
 <summary><strong>Compare the seven methods and reproduce the lexical results</strong></summary>
 
-I wrote the new questions after freezing the matcher at `13427a6`. These are local tests. The earlier questions helped guide development.
+I wrote the 60 questions after freezing the matcher at `13427a6`. The table uses the audited grading rules below. These are local tests. The earlier questions helped guide development.
 
-| Search method | Correct | Partial | Incorrect | Missed | Declined |
-|---|---:|---:|---:|---:|---:|
-| **Revised lexical** | **22** | **0** | **0** | **14** | **24** |
-| Original lexical | 14 | 0 | 0 | 22 | 24 |
-| MiniLM alone | 28 | 13 | 2 | 7 | 10 |
-| Full-precision hybrid | 20 | 3 | 0 | 16 | 21 |
-| 8-bit hybrid | 19 | 0 | 0 | 17 | 24 |
-| MiniLM with term checks | 15 | 0 | 0 | 21 | 24 |
-| MiniLM with natural language inference | 16 | 1 | 0 | 20 | 23 |
+| Search method | Correct | Partial | Incorrect | Missed | Declined | Clarified |
+|---|---:|---:|---:|---:|---:|---:|
+| **Revised lexical** | **22** | **0** | **0** | **14** | **20** | **4** |
+| Original lexical | 14 | 0 | 0 | 23 | 20 | 3 |
+| MiniLM alone | 28 | 14 | 1 | 7 | 10 | 0 |
+| Full-precision hybrid | 20 | 3 | 0 | 16 | 18 | 3 |
+| 8-bit hybrid | 19 | 0 | 0 | 18 | 20 | 3 |
+| MiniLM with term checks | 15 | 0 | 0 | 22 | 20 | 3 |
+| MiniLM with natural language inference | 16 | 1 | 0 | 21 | 19 | 3 |
 
 Run `uv run --locked python -m benchmarks.compare` to score this checkout against 336 FAQ questions and 20 service checks. The [benchmark](benchmarks/compare.py) checks every returned record against the current policies visible to the caller. It flags stale or restricted records as unsafe.
 
-A correct first result answers the question. A partial result supplies related information but leaves a requested detail unresolved. Any other first result is incorrect. A refusal or clarification counts as a miss on an answerable question. Otherwise, it counts as a decline.
+A correct first result answers the question. A partial result gives relevant evidence but leaves a requested detail unresolved. An unrelated first result is incorrect. The benchmark counts a refusal on an answerable question as a miss. It accepts a refusal for unsupported or restricted requests.
 
-The [earlier cases](benchmarks/previous.tsv) and new cases list the set, expected result, partial policy IDs and question. A dash means no match. The labels `mixed` and `restricted` mark requests with multiple topics or internal policies. The [experimental branch](https://github.com/Prathmesh333/alcovia-tools/tree/experiment/minilm-nli) contains the model implementations. This service requires no model download.
+For a `mixed` request, this benchmark accepts either all requested policies or a request for clarification. Returning `not_found` misses available information. This grading choice exposed two misses in the earlier cases. Alcovia has not published its scoring rules for mixed requests.
+
+Each row lists the set, caller, expected result, related policy IDs and question. A dash means no match. The [earlier cases](benchmarks/previous.tsv) and the 60-question set use the same rules. The [experimental branch](https://github.com/Prathmesh333/alcovia-tools/tree/experiment/minilm-nli) contains the model implementations. This service requires no model download.
 
 </details>
 

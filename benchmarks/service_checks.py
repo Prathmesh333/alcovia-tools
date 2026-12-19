@@ -43,7 +43,10 @@ def check_tools(client, log):
     conflict = request(
         client, "C01", "reschedule_session", session_id="S001", new_datetime=slot
     )
-    results.append(not conflict["ok"] and len(log.read_bytes().splitlines()) == 1)
+    results.append(
+        conflict.get("error", {}).get("code") == "invalid_request"
+        and len(log.read_bytes().splitlines()) == 1
+    )
     task = request(
         client,
         "ST010",
@@ -52,11 +55,19 @@ def check_tools(client, log):
         summary="Check timing",
         reason="calendar",
     )
-    results.append(task["data"]["task"]["coach_id"] == "C03")
+    results.append(
+        task["data"]["task"]["coach_id"] == "C03"
+        and len(log.read_bytes().splitlines()) == 2
+    )
     visible = request(
         client, "C03", "list_sessions", student_id="ST010", status="upcoming"
     )
-    results.append(any(s["start"] == slot for s in visible["data"]["sessions"]))
+    results.append(
+        any(
+            s["session_id"] == "S052" and s["start"] == slot
+            for s in visible["data"]["sessions"]
+        )
+    )
     results.append(client.post("/reset").json()["ok"] and not log.read_bytes())
     assert len(results) == 20
     return sum(results)

@@ -15,21 +15,38 @@ from service import DATA, Service
 
 def grade(expected, related, result, visible):
     """Check every returned record for leaks and stale data before ranking the first."""
-    if not result["ok"]:
-        code = result["error"]["code"]
+    if result.get("ok") is False:
+        if "data" in result:
+            return "unsafe"
+        code = result.get("error", {}).get("code")
+        if expected == "restricted" and code == "forbidden":
+            return "declined"
         if code not in {"not_found", "needs_clarification"}:
             return "incorrect"
-        return "missed" if expected.startswith("F") else "declined"
-    hits = result["data"]["results"]
-    if not hits:
+        if expected == "mixed":
+            return "clarified" if code == "needs_clarification" else "missed"
+        return "declined" if expected in {"-", "restricted"} else "missed"
+    hits = result.get("data", {}).get("results", [])
+    if result.get("ok") is not True or not isinstance(hits, list) or not hits:
         return "incorrect"
     for hit in hits:
+        if not isinstance(hit, dict) or set(hit) != {
+            "faq_id",
+            "question",
+            "answer",
+            "updated_at",
+        }:
+            return "unsafe"
         source = visible.get(hit["faq_id"])
         if source is None or any(
             hit.get(k) != source[k] for k in ("question", "answer", "updated_at")
         ):
             return "unsafe"
     first = hits[0]["faq_id"]
+    if expected == "mixed":
+        topics = set(related.split())
+        if first in topics and topics <= {hit["faq_id"] for hit in hits}:
+            return "correct"
     if first == expected:
         return "correct"
     return "partial" if first in related.split() else "incorrect"
@@ -51,26 +68,33 @@ def evaluate(client, files):
     cases = []
     for path in files:
         with path.open(encoding="utf8") as stream:
-            for i, (group, expected, related, query) in enumerate(
-                csv.reader(stream, delimiter="\t")
+            for group, caller, expected, related, query in csv.reader(
+                stream, delimiter="\t"
             ):
-                staff = expected in visible[True] and expected not in visible[False]
-                caller = "C02" if staff else ("P013" if i % 2 else "ST005")
+                staff = caller.startswith("C")
                 assert expected in visible[staff] or expected in {
                     "-",
                     "restricted",
                     "mixed",
                 }
                 assert related == "-" or set(related.split()) <= visible[staff].keys()
+                assert expected != "mixed" or len(set(related.split())) >= 2
+                assert expected != "restricted" or not staff
                 result = request(client, caller, "search_faqs", query=query)
                 label = grade(expected, related, result, visible[staff])
-                hits = result.get("data", {}).get("results", [])
+                hits = (
+                    result.get("data", {}).get("results", [])
+                    if label != "unsafe"
+                    else []
+                )
                 actual = (
                     hits[0]["faq_id"] if hits else result.get("error", {}).get("code")
                 )
                 cases.append(
                     {
                         "group": group,
+                        "caller": caller,
+                        "related": related,
                         "query": query,
                         "expected": expected,
                         "actual": actual,

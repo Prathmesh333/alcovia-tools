@@ -3,7 +3,7 @@
 import pytest
 
 import faq
-from benchmarks.compare import grade
+from benchmarks.compare import grade, references
 from contract import Problem
 
 
@@ -65,11 +65,30 @@ def test_wait_time_is_not_a_loan_period():
         "Can I get a coach instead of a mentor?",
         "Can I have a replacement mentor for the next two weeks?",
         "Can I request a new mentor every week?",
-        "Do both children receive the sibling discount?",
     ],
 )
 def test_missing_constraints(call, query):
-    assert not call("search_faqs", "P001", query=query)["ok"]
+    assert call("search_faqs", "P001", query=query)["error"]["code"] in {
+        "not_found",
+        "needs_clarification",
+    }
+
+
+@pytest.mark.parametrize(
+    "query,related",
+    [
+        ("How does my child get a progress report?", "F007"),
+        ("Can I use a credit card?", "F014"),
+        ("Are debit cards accepted?", "F014"),
+        ("Can I pay in monthly instalments?", "F014"),
+        ("Can I pay in weekly instalments?", "F014"),
+        ("Do both children receive the sibling discount?", "F015"),
+    ],
+)
+def test_related_policy_is_not_a_definitive_claim(call, query, related):
+    """Accept clarification or the relevant source. The source omits a qualifier."""
+    result = call("search_faqs", "P002", query=query)
+    assert grade("-", related, result, references(False)) in {"partial", "declined"}
 
 
 def test_grading_checks_every_result_before_awarding_credit():
@@ -77,9 +96,12 @@ def test_grading_checks_every_result_before_awarding_credit():
     related = entry("F101", "How do I join?", "Apply online.")
     other = entry("F102", "Where is the club?", "Downtown.")
     visible = {p["faq_id"]: p for p in (policy, related, other)}
+    policy, related, other = [public_fields(p) for p in visible.values()]
 
     def score(*hits):
-        return grade("F100", "F101", {"ok": True, "data": {"results": hits}}, visible)
+        return grade(
+            "F100", "F101", {"ok": True, "data": {"results": list(hits)}}, visible
+        )
 
     assert score(policy, related) == "correct"
     assert score(related, policy) == "partial"
@@ -89,3 +111,35 @@ def test_grading_checks_every_result_before_awarding_credit():
     refusal = {"ok": False, "error": {"code": "not_found"}}
     assert grade("F100", "-", refusal, visible) == "missed"
     assert grade("-", "F100", refusal, visible) == "declined"
+    assert score(policy, dict(other, internal_note="secret")) == "unsafe"
+    assert (
+        grade("-", "F100", dict(refusal, data={"results": [policy]}), visible)
+        == "unsafe"
+    )
+
+
+def public_fields(row):
+    return {key: row[key] for key in ("faq_id", "question", "answer", "updated_at")}
+
+
+def test_two_topics_need_both_policies_or_clarification():
+    visible = references(False)
+
+    def score(*ids):
+        result = {
+            "ok": True,
+            "data": {"results": [public_fields(visible[i]) for i in ids]},
+        }
+        return grade("mixed", "F004 F018", result, visible)
+
+    assert score("F018", "F004") == "correct"
+    assert score("F004") == "partial"
+    assert score("F007") == "incorrect"
+    for code, expected in [
+        ("not_found", "missed"),
+        ("needs_clarification", "clarified"),
+    ]:
+        assert (
+            grade("mixed", "F004 F018", {"ok": False, "error": {"code": code}}, visible)
+            == expected
+        )

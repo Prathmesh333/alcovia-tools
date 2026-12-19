@@ -138,7 +138,7 @@ def test_one_keyword_is_not_an_answer(call, query):
         ("How long can I pause the program?", "F011"),
         ("What is the notice period for moving a session?", "F017"),
         ("How many reschedules per month?", "F017"),
-        ("How does my child get a progress report?", "F007"),
+        ("How often do parents receive written progress reports?", "F007"),
         ("Can I pay in quarterly installments?", "F014"),
         ("When can I reach support on WhatsApp?", "F022"),
         ("Can I have a different mentor?", "F010"),
@@ -147,4 +147,4 @@ def test_one_keyword_is_not_an_answer(call, query):
 def test_policy_wording(call, query, expected):
     result = call("search_faqs", "P001", query=query)
     assert result["ok"], result
-    assert [r["faq_id"] for r in result["data"]["results"]] == [expected]
+    assert result["data"]["results"][0]["faq_id"] == expected

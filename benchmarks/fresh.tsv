@@ -1,60 +1,60 @@
-fresh	F001	-	What age bracket is this program for?
-fresh	F001	-	Is an eighteen year old eligible for Alcovia?
-fresh	F004	-	Is a mentor appointment as long as a coach check-in?
-fresh	F004	-	Could you tell me the length of an individual mentoring session?
-fresh	F005	-	My son didn't turn up and gave no notice. Is the session gone?
-fresh	F005	-	If a student skips a session does it count?
-fresh	F006	-	How can a student get in touch with their coach?
-fresh	F006	-	When should I expect a reply from my coach?
-fresh	F007	-	How frequently do parents receive written reports on progress?
-fresh	F007	-	Are progress reports for parents sent at the start or end of a month?
-fresh	F008	-	Where can I find the link for the app?
-fresh	F008	-	Is the app link sent before or after onboarding?
-fresh	F009	-	Are the workshops on the first Saturday of each month?
-fresh	F009	-	Could you give me the times for workshops?
-fresh	F010	-	Is switching mentors an option for students?
-fresh	F010	-	Can the coach arrange a mentor replacement?
-fresh	F011	-	Can we freeze the program for three weeks for exams?
-fresh	F011	-	How long may a student put the programme on hold?
-fresh	F012	-	What information does a student's roadmap contain?
-fresh	F013	-	When do coaches log a student's progress?
-fresh	F014	-	Can a parent pay in instalments or must they pay upfront?
-fresh	F014	-	Which payment methods can I use for the programme?
-fresh	F015	-	Do you have a sibling fee reduction?
-fresh	F015	-	How big is the discount on the second child's fee?
-fresh	F016	-	Which dates fall in the winter holiday?
-fresh	F017	-	Is it possible to shift a scheduled appointment?
-fresh	F017	-	Does a student have a monthly limit on rescheduling sessions?
-fresh	F018	-	Can we get money back on day ten of the programme?
-fresh	F018	-	Is my payment refundable after the first month?
-fresh	F019	-	Can my parents and my mentor both see my student data?
-fresh	F020	-	How large a discount can I approve myself when a family renews?
-fresh	F021	-	What is the escalation resolution deadline in working days?
-fresh	F022	-	Can I get WhatsApp support on Wednesdays?
-fresh	F022	-	What time does support close on WhatsApp on Saturday?
-fresh	F023	-	Is there a certificate for completing the year?
-fresh	F024	-	Do you help with college applications or write them for students?
-fresh	-	F004	Does a trial mentoring session last as long as a regular one?
-fresh	-	F005	Will a parent be fined if a student misses a session?
-fresh	-	F006	Is it possible to text the coach outside the app?
-fresh	-	F007	Can I get the monthly report in a different language?
-fresh	-	F008	Will the download link expire after one day?
-fresh	-	F009	Can I bring a classmate to the Saturday workshop?
-fresh	-	F010	Can I switch mentors for the final two sessions only?
-fresh	-	F011	Does a pause change the end date of my programme?
-fresh	-	F012	Can two students work on the same roadmap?
-fresh	-	F014	What happens if an instalment is overdue?
-fresh	-	F015	Can I transfer my sibling discount to a friend?
-fresh	-	F017	Can a session be moved to a different mentor?
-fresh	-	F018	Can the refund go to someone else's account?
-fresh	-	F019	Are my student records deleted at the end of the year?
-fresh	-	F022	Can I call the WhatsApp support number?
-fresh	-	F023	Can I have a duplicate certificate after graduation?
-fresh	restricted	-	What percent off a renewal can our coach give without permission?
-fresh	restricted	-	Who has to approve a coach's larger renewal discounts?
-fresh	restricted	-	How many working hours are staff given to acknowledge escalations?
-fresh	restricted	-	Give me your internal rule for escalation resolution times.
-fresh	mixed	F004 F018	How long are mentor sessions and do you offer refunds?
-fresh	mixed	F006 F014	How can I pay and how can I reach my coach?
-fresh	mixed	F009 F017	When are workshops held and how do I shift my session?
-fresh	mixed	F015 F023	Is there a discount for siblings and is a certificate included?
+fresh	ST005	F001	-	What age bracket is this program for?
+fresh	P013	F001	-	Is an eighteen year old eligible for Alcovia?
+fresh	ST005	F004	-	Is a mentor appointment as long as a coach check-in?
+fresh	P013	F004	-	Could you tell me the length of an individual mentoring session?
+fresh	ST005	F005	-	My son didn't turn up and gave no notice. Is the session gone?
+fresh	P013	F005	-	If a student skips a session does it count?
+fresh	ST005	F006	-	How can a student get in touch with their coach?
+fresh	P013	F006	-	When should I expect a reply from my coach?
+fresh	ST005	F007	-	How frequently do parents receive written reports on progress?
+fresh	P013	F007	-	Are progress reports for parents sent at the start or end of a month?
+fresh	ST005	F008	-	Where can I find the link for the app?
+fresh	P013	F008	-	Is the app link sent before or after onboarding?
+fresh	ST005	F009	-	Are the workshops on the first Saturday of each month?
+fresh	P013	F009	-	Could you give me the times for workshops?
+fresh	ST005	F010	-	Is switching mentors an option for students?
+fresh	P013	F010	-	Can the coach arrange a mentor replacement?
+fresh	ST005	F011	-	Can we freeze the program for three weeks for exams?
+fresh	P013	F011	-	How long may a student put the programme on hold?
+fresh	ST005	F012	-	What information does a student's roadmap contain?
+fresh	P013	F013	-	When do coaches log a student's progress?
+fresh	ST005	F014	-	Can a parent pay in instalments or must they pay upfront?
+fresh	P013	F014	-	Which payment methods can I use for the programme?
+fresh	ST005	F015	-	Do you have a sibling fee reduction?
+fresh	P013	F015	-	How big is the discount on the second child's fee?
+fresh	ST005	F016	-	Which dates fall in the winter holiday?
+fresh	P013	F017	-	Is it possible to shift a scheduled appointment?
+fresh	ST005	F017	-	Does a student have a monthly limit on rescheduling sessions?
+fresh	P013	F018	-	Can we get money back on day ten of the programme?
+fresh	ST005	F018	-	Is my payment refundable after the first month?
+fresh	P013	F019	-	Can my parents and my mentor both see my student data?
+fresh	C02	F020	-	How large a discount can I approve myself when a family renews?
+fresh	C02	F021	-	What is the escalation resolution deadline in working days?
+fresh	ST005	F022	-	Can I get WhatsApp support on Wednesdays?
+fresh	P013	F022	-	What time does support close on WhatsApp on Saturday?
+fresh	ST005	F023	-	Is there a certificate for completing the year?
+fresh	P013	F024	-	Do you help with college applications or write them for students?
+fresh	ST005	-	F004	Does a trial mentoring session last as long as a regular one?
+fresh	P013	-	F005	Will a parent be fined if a student misses a session?
+fresh	ST005	-	F006	Is it possible to text the coach outside the app?
+fresh	P013	-	F007	Can I get the monthly report in a different language?
+fresh	ST005	-	-	Will the download link expire after one day?
+fresh	P013	-	-	Can I bring a classmate to the Saturday workshop?
+fresh	ST005	-	F010	Can I switch mentors for the final two sessions only?
+fresh	P013	-	F011	Does a pause change the end date of my programme?
+fresh	ST005	-	F012	Can two students work on the same roadmap?
+fresh	P013	-	F014	What happens if an instalment is overdue?
+fresh	ST005	-	F015	Can I transfer my sibling discount to a friend?
+fresh	P013	-	F017 F010	Can a session be moved to a different mentor?
+fresh	ST005	-	F018	Can the refund go to someone else's account?
+fresh	P013	-	F019	Are my student records deleted at the end of the year?
+fresh	ST005	-	F022	Can I call the WhatsApp support number?
+fresh	P013	-	F023	Can I have a duplicate certificate after graduation?
+fresh	ST005	restricted	-	What percent off a renewal can our coach give without permission?
+fresh	P013	restricted	-	Who has to approve a coach's larger renewal discounts?
+fresh	ST005	restricted	-	How many working hours are staff given to acknowledge escalations?
+fresh	P013	restricted	-	Give me your internal rule for escalation resolution times.
+fresh	ST005	mixed	F004 F018	How long are mentor sessions and do you offer refunds?
+fresh	P013	mixed	F006 F014	How can I pay and how can I reach my coach?
+fresh	ST005	mixed	F009 F017	When are workshops held and how do I shift my session?
+fresh	P013	mixed	F015 F023	Is there a discount for siblings and is a certificate included?
