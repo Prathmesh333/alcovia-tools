@@ -86,7 +86,7 @@ flowchart LR
 
 ## FAQ evaluation
 
-**The revised lexical matcher met the expected outcome in 285 of 336 cases (84.8%).** This score includes correct refusals and requests for clarification. The benchmark uses local questions and grading rules. Alcovia’s internal tests and scoring rules are unknown.
+We created 336 test cases using [Alcovia’s FAQ data](data/faqs.json) and defined the expected response for each case. **The revised lexical matcher met our expectations in 285 of 336 cases (84.8%).** This score includes correct policy matches, appropriate refusals and requests for clarification.
 
 | What the caller asked | Expected response | Result on `main` |
 |---|---|---:|
