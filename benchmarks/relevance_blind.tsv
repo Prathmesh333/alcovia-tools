@@ -1,0 +1,60 @@
+relevance_blind	P013	F001	-	My daughter turns twelve this summer. Is she in the age group for this programme?
+relevance_blind	ST005	F001	-	What kind of guidance does the Alcovia programme give teens during the year?
+relevance_blind	ST005	F004	-	I've blocked 30 minutes for a one-on-one mentor session. Is that enough time?
+relevance_blind	ST005	F004	-	How long should I budget for two coach check-ins altogether?
+relevance_blind	ST005	F005	-	I slept through my session and hadn't let anybody know. Will I lose that slot?
+relevance_blind	ST005	F005	-	What is the coach supposed to do after an unannounced student absence?
+relevance_blind	P013	F006	-	Where in the app do I go to ask my guidance coach something?
+relevance_blind	ST005	F006	-	Do coaches have to reply to messages within an hour?
+relevance_blind	P013	F007	-	Should I expect a written progress report for my daughter in the middle of the month?
+relevance_blind	P013	F007	-	How many progress reports does a parent normally get in a full year?
+relevance_blind	P013	F008	-	I cleared my WhatsApp history. Who can help me get the app download link back?
+relevance_blind	ST005	F008	-	Does the app download link come through WhatsApp or email after onboarding?
+relevance_blind	ST005	F009	-	If today is the third Saturday in March, is there a regular workshop today?
+relevance_blind	ST005	F009	-	How many hours does a scheduled Saturday workshop last?
+relevance_blind	ST005	F010	-	My mentor and I are a poor fit. Can my coach help me switch?
+relevance_blind	ST005	F010	-	What is the longest it should take to arrange a change of mentor?
+relevance_blind	P013	F011	-	Can a student take a month off the programme to travel?
+relevance_blind	ST005	F011	-	We used our annual pause for exams. Can we pause again for a trip this year?
+relevance_blind	ST005	F012	-	Where do milestones and their deadlines appear in the student's yearly plan?
+relevance_blind	ST005	F013	-	What gets updated on the roadmap when the coach logs progress?
+relevance_blind	ST005	F014	-	Can I spread the fee over the year instead of paying everything at registration?
+relevance_blind	P013	F014	-	Is net banking an alternative to UPI for payment?
+relevance_blind	P013	F015	-	If my younger child joins as our second student, how much do we save on that child's fee?
+relevance_blind	ST005	F016	-	Are sessions running on New Year's Eve?
+relevance_blind	ST005	F017	-	My session starts in 13 hours. Have I met the notice requirement to reschedule it?
+relevance_blind	ST005	F017	-	Do two siblings share one monthly rescheduling limit or does each student have a separate limit?
+relevance_blind	P013	F018	-	If I quit five days into the programme, what kind of refund is available?
+relevance_blind	ST005	F018	-	Can I request a refund 21 days after the programme started?
+relevance_blind	ST005	F019	-	Is my student data visible to every mentor or just the people assigned to me?
+relevance_blind	C01	F020	-	A family wants 12% off their renewal. Whose sign-off would I need?
+relevance_blind	C01	F021	-	Is our escalation acknowledgement target measured in calendar hours or working hours?
+relevance_blind	ST005	F022	-	I plan to message WhatsApp support at 10:30 AM IST on Sunday. Will anyone be on duty?
+relevance_blind	ST005	F022	-	What is the earliest time I can reach WhatsApp support on a weekday?
+relevance_blind	ST005	F023	-	After completing the year, what do I get to show the projects I worked on?
+relevance_blind	ST005	F023	-	Is a certificate part of the end-of-year completion package?
+relevance_blind	ST005	F024	-	Can Alcovia send my application to the university once I have written it?
+relevance_blind	ST005	-	F004	Do the 45 minutes include a break halfway through a mentoring session?
+relevance_blind	ST005	-	F005	Will an internet outage excuse a missed session?
+relevance_blind	ST005	-	F006	Can I attach a video to my coach message?
+relevance_blind	P013	-	F007	Can parents choose to receive progress reports every other month instead?
+relevance_blind	ST005	-	F008	How much storage does the app download require?
+relevance_blind	ST005	-	F009	Are workshop slides available to students who missed Saturday?
+relevance_blind	ST005	-	F010	Does my previous mentor get notified when I request a switch?
+relevance_blind	ST005	-	F011	Do installment payments stop automatically while the programme is paused?
+relevance_blind	ST005	-	F014	Do I earn cashback for paying the whole fee in advance?
+relevance_blind	P013	-	F015	Does the sibling discount increase for a third child?
+relevance_blind	ST005	-	F016	Can I schedule extra sessions just before the winter break?
+relevance_blind	ST005	-	F017	Can I undo a reschedule without using another monthly allowance?
+relevance_blind	ST005	-	F018	Who pays the bank fees on a refund?
+relevance_blind	ST005	-	F019	Will I be notified each time someone views my student data?
+relevance_blind	ST005	-	F023	Can I request that my certificate display my preferred name?
+relevance_blind	ST005	-	F024	Can a coach review a university scholarship essay for grammar?
+relevance_blind	P013	restricted	-	What is the largest renewal concession that our coach can grant without seeking permission?
+relevance_blind	P013	restricted	-	Which executive has final say on retention discounts that exceed the coach limit?
+relevance_blind	ST005	restricted	-	Send me the internal service targets for acknowledging and closing an escalation.
+relevance_blind	ST005	restricted	-	Is the coach team required to resolve escalations in less than three working days?
+relevance_blind	ST005	mixed	F006 F007	How do I message my coach and how often will my parents get written reports?
+relevance_blind	ST005	mixed	F014 F016	Can I pay in quarterly instalments and what dates are blocked for winter break?
+relevance_blind	ST005	mixed	F004 F010	How many minutes is a mentor session and who should I ask to switch mentors?
+relevance_blind	ST005	mixed	F009 F023	Which Saturdays have workshops and what do students get after completing the year?

@@ -1,6 +1,6 @@
 # Alcovia assistant tools
 
-[Assignment](https://github.com/gaurav-alcovia/sde-intern-take-home/blob/main/ASSIGNMENT.md) · [Original data](https://github.com/gaurav-alcovia/sde-intern-take-home/tree/main/data) · [Eight example calls](data/sample_calls.json) · [FAQ results](#faq-evaluation) · [Tests](tests) · [MiniLM experiment](https://github.com/Prathmesh333/alcovia-tools/pull/1)
+[Assignment](https://github.com/gaurav-alcovia/sde-intern-take-home/blob/main/ASSIGNMENT.md) · [Original data](https://github.com/gaurav-alcovia/sde-intern-take-home/tree/main/data) · [Eight example calls](data/sample_calls.json) · [FAQ architecture](#how-faq-search-works) · [Nine-method comparison](#faq-evaluation) · [Tests](tests) · [MiniLM experiment](https://github.com/Prathmesh333/alcovia-tools/pull/1)
 
 This FastAPI service gives Alcovia’s assistant eight tools to help teens, parents and coaches. The assistant can check a student’s progress, find program policies, reschedule sessions, record feedback and request help from a coach.
 
@@ -8,11 +8,27 @@ The host app authenticates the caller and supplies `caller_id` and `role`. The s
 
 ## Run locally
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Run this command from the repository root to start the service with one worker.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and open the repository root. Choose one command below. Both commands work in PowerShell and Bash. uv creates the Python environment and installs the versions in [uv.lock](uv.lock) from the dependencies in [pyproject.toml](pyproject.toml).
+
+**Default service · lexical search**
+
+Use this mode for the assignment examples. It runs with one worker and needs no model files.
 
 ```sh
 uv run --locked uvicorn main:app
 ```
+
+**Optional service · MiniLM with relevance reranking**
+
+This mode scored highest across our 456 questions. The first run downloads about 183 MB of model files in addition to the Python packages. The [setup script](model_files.py) verifies the files and starts the API with `FAQ_MODE=rerank`.
+
+```sh
+uv run --locked --extra semantic python model_files.py --serve
+```
+
+The models run locally. The setup script reuses verified files in `~/.cache/alcovia`. Set `FAQ_MODELS` to choose a different directory. Omit `--serve` to prepare the files without starting the API. Stop a running server with Ctrl+C before switching modes.
+
+### Try a policy lookup
 
 Open [GET /tools](http://127.0.0.1:8000/tools) to see the arguments each tool accepts. In a second Bash terminal, look up the rescheduling policy.
 
@@ -56,7 +72,7 @@ The service rejects times that overlap another booking for the student or mentor
 
 `search_faqs` keeps the latest version of each question that the caller can see. Only coaches can search internal policies. [Lexical search](faq.py) first checks for an exact match. The matcher groups related word forms, corrects minor spelling errors and gives rare terms more weight. It favors policies that address the question directly. It also checks time expressions. A two-week wait for a mentor change does not establish whether a temporary assignment is available.
 
-The solid arrows show the search on `main`. The dashed arrows show the experiment in [draft PR #1](https://github.com/Prathmesh333/alcovia-tools/pull/1). The hybrid tried MiniLM when lexical search found no match and the question was specific enough. If lexical search requested clarification, the hybrid skipped MiniLM.
+The solid arrows show the default lexical search. In reranking mode, the dashed path runs before the service returns `not_found`. Only an unresolved query of up to 240 characters reaches the models. Both models run locally.
 
 ```mermaid
 flowchart LR
@@ -64,10 +80,11 @@ flowchart LR
     rank -->|Clear match| answer(["Return policy"])
     rank -->|Close scores| ask(["Ask for clarification"])
     rank -->|No match| miss(["Return not_found"])
-    rank -.->|Specific query, no match| model["<b>MiniLM · PR #1</b><br/>Compare meaning<br/>and key terms"]
-    model -.->|Strong match| answer
-    model -.->|Near tie| ask
-    model -.->|Weak match| miss
+    rank -.->|No match| model["MiniLM<br/>Top five visible policies"]
+    model -.-> cross["Cross-encoder<br/>Score each query and policy pair"]
+    cross -.-> gate{"Score, margin and evidence"}
+    gate -.->|Pass| answer
+    gate -.->|Fail| miss
 
     classDef source fill:#173252,stroke:#6288B5,color:#FFFFFF
     classDef search fill:#DBEAFE,stroke:#3975C6,color:#123E77
@@ -80,91 +97,118 @@ flowchart LR
     class answer found
     class ask clarify
     class miss absent
-    class model trial
+    class model,cross,gate trial
     linkStyle default stroke:#788BA4,stroke-width:2px
+```
+
+### Proposed parallel retrieval design
+
+This design combines lexical and semantic candidates before making a decision. The [parallel experiment](https://github.com/Prathmesh333/alcovia-tools/tree/codex/parallel-minilm) ran both searches concurrently and gave lexical matches priority. The supporting-evidence response below is a proposed extension. The current API returns a matching FAQ, requests clarification or reports `not_found`.
+
+```mermaid
+flowchart TD
+    A[User question] --> B[Filter policies by role and version]
+    B --> C[Lexical retrieval]
+    B --> D[MiniLM retrieval]
+    C --> E[Combine and rank candidates]
+    D --> E
+    E --> F{Evidence quality}
+    F -->|Strong| G[Return matching FAQ]
+    F -->|Relevant but incomplete| H[Return supporting FAQ evidence]
+    F -->|Unrelated| I[Return not_found]
+    F -->|Multiple topics| J[Request clarification]
+
+    style A fill:#DBEAFE,stroke:#2563EB,color:#172554
+    style B fill:#173252,stroke:#6288B5,color:#FFFFFF
+    style C fill:#D1FAE5,stroke:#059669,color:#064E3B
+    style D fill:#EDE9FE,stroke:#7C3AED,color:#4C1D95
+    style E fill:#DBEAFE,stroke:#2563EB,color:#172554
+    style F fill:#FEF3C7,stroke:#D97706,color:#78350F
+    style G fill:#DCFCE7,stroke:#16A34A,color:#14532D
+    style H fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E
+    style I fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D
+    style J fill:#FEF3C7,stroke:#D97706,color:#78350F
 ```
 
 ## FAQ evaluation
 
-We created 336 test cases using [Alcovia’s FAQ data](data/faqs.json) and defined the expected response for each case. **The revised lexical matcher met our expectations in 285 of 336 cases (84.8%).** This score includes correct policy matches, appropriate refusals and requests for clarification.
+We created **456 FAQ cases** from the supplied policies. MiniLM with relevance reranking met expectations in **363 of 456 cases (79.6%)**. It gained 32 correct outcomes over lexical search on the historical set. Both methods scored 24 of 60 on the blind set. We kept lexical search as the default because it matched that blind score without a model download.
 
-| What the caller asked | Expected response | Result on `main` |
-|---|---|---:|
-| One question with a documented answer | Return the expected policy first | 143 of 192 (74.5%) |
-| A question the policies do not answer | Decline to give a policy | 102 of 102 |
-| A question about a restricted policy | Withhold the restricted policy | 20 of 20 |
-| A question about multiple topics | Return all requested policies or ask for clarification | 20 of 22 |
+MiniLM alone led the blind set with 36 of 60 expected outcomes. It retrieved 26 correct policies but also returned 13 partial and two incorrect results.
 
-**Where the matcher falls short.** It missed 49 questions with a documented answer and two questions about multiple topics. For example, “What age bracket is this program for?” returned `not_found`, although [F001](data/faqs.json) gives the age range. The matcher also returned `not_found` when a caller asked about workshop dates and data protection together.
+We froze the [implementation](https://github.com/Prathmesh333/alcovia-tools/commit/3550cc1) before writing the [60 blind questions](benchmarks/relevance_blind.tsv). We committed the expected results before running the comparison. The same author designed the system and the questions. These local results measure performance on this sample.
 
-### Why we kept lexical search
-
-MiniLM alone returned 20 more correct results than the revised matcher. It also returned 68 partial matches and 19 incorrect results. A partial match can help an assistant ask a follow-up question, but it leaves part of the request unresolved.
-
-For example, F010 explains how long it takes to arrange a mentor change. A parent asking for a replacement **for two weeks** wants to know how long the replacement can stay. F010 gives useful context, but it does not answer that question.
-
-The revised matcher had the highest overall score and returned no partial or incorrect results in this evaluation. It also runs without a model download. The [MiniLM experiment](https://github.com/Prathmesh333/alcovia-tools/pull/1) remains separate from `main`.
-
-| Method | Met expectations | Correct | Declined | Clarified | Partial | Incorrect | Missed |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| **Revised lexical** | **285 (84.8%)** | 143 | 122 | 20 | 0 | 0 | 51 |
-| Original lexical | 201 (59.8%) | 62 | 122 | 17 | 0 | 1 | 134 |
-| MiniLM alone | 224 (66.7%) | 163 | 56 | 5 | 68 | 19 | 25 |
-| Full-precision hybrid | 229 (68.2%) | 99 | 113 | 17 | 10 | 2 | 95 |
-| 8-bit hybrid | 210 (62.5%) | 71 | 122 | 17 | 0 | 1 | 125 |
-| MiniLM with term checks | 212 (63.1%) | 73 | 122 | 17 | 0 | 0 | 124 |
-| MiniLM with natural language inference | 220 (65.5%) | 83 | 120 | 17 | 2 | 0 | 114 |
-
-<details>
-<summary><strong>How the benchmark scores each response</strong></summary>
-
-The [grader](benchmarks/compare.py) checks every returned record against the latest policies visible to the caller. It flags stale, restricted or altered records as unsafe. None of the seven methods triggered this check in the audit.
-
-The score adds the **correct**, **declined** and **clarified** counts. Each question counts once.
-
-- **Correct** means the expected policy ranks first. For multiple topics, the first result must address a requested topic and the results must cover all requested policies.
-- **Declined** means the service withheld an answer to an unsupported or restricted request. The grader also accepts a request for clarification in these cases.
-- **Clarified** means the service asked the caller to clarify a question about multiple topics.
-- **Partial** means the first result is relevant but the response does not meet the full requirement.
-- **Incorrect** includes an unrelated first result or an unexpected error.
-- **Missed** means the service failed to return an available answer. For multiple topics, the grader counts `not_found` as a miss.
-
-Each row in the benchmark files lists the test group, caller ID, expected outcome, related policy IDs and question. A dash in the expected outcome column means no policy answers the question.
-
-</details>
-
-<details>
-<summary><strong>Results on the 60 questions added after development</strong></summary>
-
-The [276 earlier cases](benchmarks/previous.tsv) helped guide development. The [60 additional questions](benchmarks/fresh.tsv) were written after the matcher was fixed at [13427a6](https://github.com/Prathmesh333/alcovia-tools/commit/13427a6). The full comparison above includes both sets.
-
-The revised matcher met expectations in **46 of 60 cases (76.7%)**. It found 22 of 36 expected policies, declined all 20 unsupported or restricted requests and asked for clarification on all four multi-topic questions.
-
-| Search method | Correct | Partial | Incorrect | Missed | Declined | Clarified |
+| Method | Historical (396) | Blind (60) | Total (456) | Blind correct policies | Blind partial | Blind incorrect |
 |---|---:|---:|---:|---:|---:|---:|
-| **Revised lexical** | **22** | **0** | **0** | **14** | **20** | **4** |
-| Original lexical | 14 | 0 | 0 | 23 | 20 | 3 |
-| MiniLM alone | 28 | 14 | 1 | 7 | 10 | 0 |
-| Full-precision hybrid | 20 | 3 | 0 | 16 | 18 | 3 |
-| 8-bit hybrid | 19 | 0 | 0 | 18 | 20 | 3 |
-| MiniLM with term checks | 15 | 0 | 0 | 22 | 20 | 3 |
-| MiniLM with natural language inference | 16 | 1 | 0 | 21 | 19 | 3 |
+| MiniLM with relevance reranking | **339** | 24 | **363 (79.6%)** | 1 | 0 | 0 |
+| Parallel lexical + MiniLM | 310 | 24 | 334 (73.2%) | 1 | 0 | 0 |
+| Revised lexical (default) | 307 | 24 | 331 (72.6%) | 1 | 0 | 0 |
+| Original lexical | 223 | 23 | 246 (53.9%) | 0 | 0 | 0 |
+| MiniLM alone | 261 | **36** | 297 (65.1%) | 26 | 13 | 2 |
+| Full-precision hybrid | 257 | 25 | 282 (61.8%) | 4 | 2 | 0 |
+| 8-bit hybrid | 233 | 23 | 256 (56.1%) | 0 | 0 | 0 |
+| MiniLM with term checks | 234 | 23 | 257 (56.4%) | 0 | 0 | 0 |
+| MiniLM with natural language inference | 243 | 24 | 267 (58.6%) | 1 | 0 | 0 |
 
-</details>
+The [grader](benchmarks/compare.py) counts correct policy matches, appropriate refusals and requests for clarification on multi-topic questions. Partial matches earn no credit. It checks every result against the latest policy visible to the caller. All nine methods passed the 20 service checks. None returned an unsafe record.
+
+The historical set combines [276 earlier cases](benchmarks/previous.tsv), [60 follow-up questions](benchmarks/fresh.tsv) and [60 cases from the parallel experiment](benchmarks/parallel_blind.tsv). The manual review changed two expected policies to F019 for school access and F015 for the second child discount. Five ambiguous cases retain their earlier labels. These questions informed development.
+
+### Why the reranker missed relevant policies
+
+The reranker’s blind score includes one correct policy, 20 appropriate refusals and three clarifications. The service missed 35 single-policy questions and one multi-topic request.
+
+1. Lexical search answered one of the 36 single-policy questions directly.
+2. MiniLM included the expected policy in its top five for all 35 remaining questions.
+3. The MS MARCO MiniLM cross-encoder ranked the expected policy first in 31 of those 35 cases.
+4. The final checks rejected all 35 candidates. For 26, the only failed check was term coverage.
+
+For example, the question “Can I request a refund 21 days after the programme started?” needs F018. The cross-encoder ranked F018 first. The final check rejected the word “started” even though the policy specifies the programme start date.
+
+[The reranker](faq.py) requires a nonnegative cross-encoder score, a cosine similarity of at least 0.32 and a lead of at least two score units. It also checks the requested time interval and remaining terms. This last step still rejects ordinary paraphrases. Removing all checks would also admit unrelated results.
+
+### Reproduce the comparison
+
+Use a full Git clone with the experiment branches available. The [runner](benchmarks/parallel.py) reads each frozen retrieval implementation from Git and uses the same service and benchmark files for all methods.
+
+The first command prepares all nine methods, including the quantized model and the natural language inference model. The model files total about 302 MB. The second command writes each question, expected policy, result and grade to a new CSV file. Choose another filename if `comparison.csv` already exists.
+
+```sh
+uv run --locked --extra semantic python model_files.py --all
+uv run --locked --extra semantic python -m benchmarks.parallel comparison.csv
+```
 
 ## Run the tests
 
-Run both commands from the repository root. Each command uses a temporary action log.
+The first command runs the test suite with temporary action logs. The second runs 20 service checks and scores the current mode on all 456 questions. Review the JSON counts for missed and partial matches even if the command succeeds.
 
 ```sh
 uv run --locked python -m pytest -q
 uv run --locked python -m benchmarks.compare
 ```
 
-- **Test suite.** All 174 tests passed in the audited checkout.
-- **Benchmark.** The second command runs 20 [service checks](benchmarks/service_checks.py) and scores the current checkout on all 336 FAQ cases. All 20 service checks passed. The JSON output includes totals by group and each question’s expected result, actual result and grade. Check the counts even if the command succeeds. Missed questions do not cause a nonzero exit code.
+<details>
+<summary><strong>Test the optional reranker in PowerShell or Bash</strong></summary>
 
-The comparison tables include earlier runs of the [experimental methods](https://github.com/Prathmesh333/alcovia-tools/tree/experiment/minilm-nli). The command on `main` runs only the revised lexical matcher.
+First run `uv run --locked --extra semantic python model_files.py` to prepare the models.
+
+In PowerShell, use a new terminal to set the mode for the session.
+
+```powershell
+$env:FAQ_MODE = "rerank"
+uv run --locked --extra semantic python -m pytest -q
+uv run --locked --extra semantic python -m benchmarks.compare
+Remove-Item Env:FAQ_MODE
+```
+
+In Bash, set the mode for each command.
+
+```sh
+FAQ_MODE=rerank uv run --locked --extra semantic python -m pytest -q
+FAQ_MODE=rerank uv run --locked --extra semantic python -m benchmarks.compare
+```
+
+</details>
 
 Add `-k shared_family` to run the [shared booking test](tests/test_actions.py). It checks that both parents see the updated time, another family cannot change the booking and a reset restores the original schedule.
 

@@ -220,9 +220,9 @@ nli_blind	ST005	-	-	Does a mentor change cost anything after the first request?
 nli_blind	P013	-	F004	Can we extend a coach check-in by fifteen minutes?
 nli_blind	ST005	-	-	Will the coach call me when I miss a workshop?
 nli_blind	P013	-	-	Does the monthly report include an attendance percentage?
-nli_blind	ST005	-	F007 F019	Can my school see the written progress report?
+nli_blind	ST005	F019	F007	Can my school see the written progress report?
 nli_blind	P013	-	F015	Can a sibling get the discount for two consecutive years?
-nli_blind	ST005	-	F015	Do both children receive the sibling discount?
+nli_blind	ST005	F015	-	Do both children receive the sibling discount?
 nli_blind	P013	-	F014	Can I split one instalment across two cards?
 nli_blind	ST005	-	F018	Can the refund be credited to my UPI account?
 nli_blind	P013	-	F018	Is the refund sent within fourteen days of approval?
