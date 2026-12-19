@@ -1,24 +1,26 @@
 # Alcovia assistant tools
 
-Eight FastAPI tools let teens, parents and coaches check progress, find policies, move sessions and request help. [Assignment](https://github.com/gaurav-alcovia/sde-intern-take-home/blob/main/ASSIGNMENT.md) · [Sample calls](data/sample_calls.json)
+FastAPI tools for student records, policies and bookings. [Assignment](https://github.com/gaurav-alcovia/sde-intern-take-home/blob/main/ASSIGNMENT.md) · [Eight sample calls](data/sample_calls.json)
 
-## Run and test
-
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/). From the repository root, start one worker.
+**Run locally.** Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then start one worker from the repository root.
 
 ```sh
 uv run --locked uvicorn main:app
 ```
 
-Open [GET /tools](http://127.0.0.1:8000/tools) for argument schemas. Send each sample's `request` to `POST /tools/<tool_name>`. The host app authenticates the caller and supplies `caller_id` and `role`.
+Open [GET /tools](http://127.0.0.1:8000/tools) for argument schemas. Send a sample’s `request` to `POST /tools/<tool_name>`. Run `uv run --locked python -m pytest -q` in a second terminal. Tests use temporary logs.
 
-Run `uv run --locked python -m pytest -q` in a second terminal. Tests use temporary logs. **Local evaluation only.** Unauthenticated `POST /reset` clears the action log and restores the synthetic data.
+**Rescheduling.** Parent `P014` asks to move Kiara’s December 29 session. The assistant finds `ST014` with `list_students`, then calls `list_sessions` with `status: "upcoming"`. If several bookings match, it asks which one to move.
+
+The assistant sends `S005` and `2026-12-28T17:30:00+05:30` to `reschedule_session`. After the move, Kiara and her parent see December 28 at 5:30 PM IST. A rejected move leaves the booking and monthly count unchanged.
 
 ## Decisions from the data
 
-- **Privacy.** Teens see their own records. The student's record and the adult's roster must agree. P004 has two children, so the assistant must clarify ambiguous names. Session summaries exclude private notes, including instructions embedded in S010.
-- **Time and history.** [meta.json](data/meta.json) fixes the clock in India Standard Time. S006 is past despite its scheduled status. We count duplicate S057 once and preserve conflicting roadmap and progress entries for ST002.
-- **Rescheduling.** The newest visible policy F017 requires 12 hours' notice before the current start. All callers share three changes per student in the month of the request. Moves require active enrollment and cannot overlap the student's or mentor's other bookings or the winter break. One worker serializes changes and replays `actions_log.jsonl` after restart.
-- **FAQ search.** The default uses lexical search over the latest policies the caller can see. It can miss paraphrases. MiniLM reranking tied the default on 60 new questions and requires extra downloads.
+- **Privacy.** The host authenticates the caller. Teens see their own records. Both the adult’s roster and the student’s record must confirm access. We discard phone numbers and private notes, including the instruction embedded in S010.
+- **Conflicting records.** [meta.json](data/meta.json) fixes the clock. S006 is past despite its scheduled status. We count S057 once. For ST002, the roadmap marks a prototype complete but a later progress entry says it is pending. Both records remain visible.
+- **Actions.** F017 supersedes F002. We require 12 hours’ notice before the current start and allow three changes per student in the month of the request. We reject overlaps and winter break dates. One worker writes actions to `actions_log.jsonl` and replays booking changes on restart. Feedback and coach tasks send no messages.
+- **FAQ search.** We search the latest policies visible to the caller. Lexical search can miss paraphrases. Our 456 cases include refusals and clarifications. The default needs no model download and passed 332 cases. Optional MiniLM reranking passed 365.
 
-[MiniLM](https://github.com/Prathmesh333/alcovia-tools/pull/1) · [Parallel retrieval](https://github.com/Prathmesh333/alcovia-tools/pull/2) · [Reranker setup and nine-method comparison](https://github.com/Prathmesh333/alcovia-tools/pull/3)
+**Local only.** `POST /reset` clears the log and restores synthetic data without authentication.
+
+[MiniLM results](https://github.com/Prathmesh333/alcovia-tools/pull/1) · [Parallel search diagram](https://github.com/Prathmesh333/alcovia-tools/pull/2) · [Reranker setup and nine-method comparison](https://github.com/Prathmesh333/alcovia-tools/pull/3)
