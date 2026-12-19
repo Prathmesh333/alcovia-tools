@@ -1,5 +1,7 @@
 # Alcovia assistant tools
 
+> **Experimental branch.** Parallel FAQ retrieval tied the current service on the blind evaluation. We kept [main](https://github.com/Prathmesh333/alcovia-tools/tree/main) unchanged. [Compare all eight methods](#faq-evaluation).
+
 [Assignment](https://github.com/gaurav-alcovia/sde-intern-take-home/blob/main/ASSIGNMENT.md) · [Original data](https://github.com/gaurav-alcovia/sde-intern-take-home/tree/main/data) · [Eight example calls](data/sample_calls.json) · [FAQ results](#faq-evaluation) · [Tests](tests) · [MiniLM experiment](https://github.com/Prathmesh333/alcovia-tools/pull/1)
 
 This FastAPI service gives Alcovia’s assistant eight tools to help teens, parents and coaches. The assistant can check a student’s progress, find program policies, reschedule sessions, record feedback and request help from a coach.
@@ -86,85 +88,61 @@ flowchart LR
 
 ## FAQ evaluation
 
-We created 336 test cases using [Alcovia’s FAQ data](data/faqs.json) and defined the expected response for each case. **The revised lexical matcher met our expectations in 285 of 336 cases (84.8%).** This score includes correct policy matches, appropriate refusals and requests for clarification.
+We froze the parallel matcher at [1fd3014](https://github.com/Prathmesh333/alcovia-tools/commit/1fd3014) before writing [60 new questions](benchmarks/parallel_blind.tsv). We committed the questions and expected results before running the comparison. The same author designed the experiment and the questions. These are local stress tests.
 
-| What the caller asked | Expected response | Result on `main` |
-|---|---|---:|
-| One question with a documented answer | Return the expected policy first | 143 of 192 (74.5%) |
-| A question the policies do not answer | Decline to give a policy | 102 of 102 |
-| A question about a restricted policy | Withhold the restricted policy | 20 of 20 |
-| A question about multiple topics | Return all requested policies or ask for clarification | 20 of 22 |
+**Decision.** The parallel method improved the reviewed score by three cases. It tied revised lexical search on the blind set and finished behind MiniLM alone. We required a win on both sets, passing tests and no additional incorrect or unsafe results.
 
-**Where the matcher falls short.** It missed 49 questions with a documented answer and two questions about multiple topics. For example, “What age bracket is this program for?” returned `not_found`, although [F001](data/faqs.json) gives the age range. The matcher also returned `not_found` when a caller asked about workshop dates and data protection together.
+| Method | Reviewed (336) | Blind (60) | Blind correct policies | Blind partial | Blind incorrect |
+|---|---:|---:|---:|---:|---:|
+| Parallel lexical + MiniLM | 286 | 24 | 1 | 0 | 0 |
+| Revised lexical | 283 | 24 | 1 | 0 | 0 |
+| Original lexical | 199 | 24 | 1 | 0 | 0 |
+| MiniLM alone | 225 | 36 | 26 | 13 | 1 |
+| Full-precision hybrid | 229 | 28 | 7 | 2 | 0 |
+| 8-bit hybrid | 208 | 25 | 2 | 0 | 0 |
+| MiniLM with term checks | 210 | 24 | 1 | 0 | 0 |
+| MiniLM with natural language inference | 218 | 25 | 2 | 0 | 0 |
 
-### Why we kept lexical search
+The [grader](benchmarks/compare.py) counts correct policy matches, appropriate refusals and clarification requests for multiple topics. Partial matches earn no credit. It checks every result against the latest policy visible to the caller. All methods passed all 20 service checks. No method returned an unsafe record.
 
-MiniLM alone returned 20 more correct results than the revised matcher. It also returned 68 partial matches and 19 incorrect results. A partial match can help an assistant ask a follow-up question, but it leaves part of the request unresolved.
+The reviewed set combines [276 earlier cases](benchmarks/previous.tsv) with [60 follow-up questions](benchmarks/fresh.tsv). We changed two expectations after manual review. We used F019 for school access to progress reports and F015 for whether both children receive the sibling discount. We kept the original expectations for five ambiguous cases.
 
-For example, F010 explains how long it takes to arrange a mentor change. A parent asking for a replacement **for two weeks** wants to know how long the replacement can stay. F010 gives useful context, but it does not answer that question.
+### What the parallel method does
 
-The revised matcher had the highest overall score and returned no partial or incorrect results in this evaluation. It also runs without a model download. The [MiniLM experiment](https://github.com/Prathmesh333/alcovia-tools/pull/1) remains separate from `main`.
+The diagram above describes the earlier experiment. This branch runs lexical ranking and local MiniLM inference concurrently for non-exact queries up to 240 characters. Both use the same current, role-filtered records. An exact match bypasses the model. Longer queries use lexical search alone.
 
-| Method | Met expectations | Correct | Declined | Clarified | Partial | Incorrect | Missed |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| **Revised lexical** | **285 (84.8%)** | 143 | 122 | 20 | 0 | 0 | 51 |
-| Original lexical | 201 (59.8%) | 62 | 122 | 17 | 0 | 1 | 134 |
-| MiniLM alone | 224 (66.7%) | 163 | 56 | 5 | 68 | 19 | 25 |
-| Full-precision hybrid | 229 (68.2%) | 99 | 113 | 17 | 10 | 2 | 95 |
-| 8-bit hybrid | 210 (62.5%) | 71 | 122 | 17 | 0 | 1 | 125 |
-| MiniLM with term checks | 212 (63.1%) | 73 | 122 | 17 | 0 | 0 | 124 |
-| MiniLM with natural language inference | 220 (65.5%) | 83 | 120 | 17 | 2 | 0 | 114 |
+The lexical result or clarification takes priority. If lexical search finds no match, the service combines MiniLM similarity (80%) with term coverage (20%). It requires a score of at least 0.62 and a lead of at least 0.07 over the runner-up. The winning policy must also cover the remaining query terms and time constraints.
 
-<details>
-<summary><strong>How the benchmark scores each response</strong></summary>
+**Why the blind score was low.** This set tests paraphrases, comparisons and proposed values outside policy limits. The parallel method retrieved only one of 36 expected policies. It declined all 20 unsupported or restricted requests and asked for clarification on three of four multi-topic questions.
 
-The [grader](benchmarks/compare.py) checks every returned record against the latest policies visible to the caller. It flags stale, restricted or altered records as unsafe. None of the seven methods triggered this check in the audit.
+For example, a parent asked whether ten hours of notice was enough to reschedule. F017 gives the twelve-hour minimum. The matcher rejected the question because it required evidence for the proposed value. A future version should distinguish a value to compare from a condition that the policy must support.
 
-The score adds the **correct**, **declined** and **clarified** counts. Each question counts once.
+### Reproduce the comparison
 
-- **Correct** means the expected policy ranks first. For multiple topics, the first result must address a requested topic and the results must cover all requested policies.
-- **Declined** means the service withheld an answer to an unsupported or restricted request. The grader also accepts a request for clarification in these cases.
-- **Clarified** means the service asked the caller to clarify a question about multiple topics.
-- **Partial** means the first result is relevant but the response does not meet the full requirement.
-- **Incorrect** includes an unrelated first result or an unexpected error.
-- **Missed** means the service failed to return an available answer. For multiple topics, the grader counts `not_found` as a miss.
+Use a full Git clone with the experiment branches available. The [runner](benchmarks/parallel.py) reads each frozen retrieval implementation from Git and uses the same service and benchmark files for all methods.
 
-Each row in the benchmark files lists the test group, caller ID, expected outcome, related policy IDs and question. A dash in the expected outcome column means no policy answers the question.
+Run these commands in Bash. The first command exports the pinned model downloader from the earlier experiment. The downloader verifies the model files and stores them in the user cache. The comparison writes a new CSV file. Choose a different output name if the file exists.
 
-</details>
+```sh
+git show 32ab263:model_files.py | uv run --locked --extra semantic python -
+uv run --locked --extra semantic python -m benchmarks.parallel comparison.csv
+```
 
-<details>
-<summary><strong>Results on the 60 questions added after development</strong></summary>
+To run only this branch's experimental service, download the two MiniLM files and enable parallel retrieval.
 
-The [276 earlier cases](benchmarks/previous.tsv) helped guide development. The [60 additional questions](benchmarks/fresh.tsv) were written after the matcher was fixed at [13427a6](https://github.com/Prathmesh333/alcovia-tools/commit/13427a6). The full comparison above includes both sets.
-
-The revised matcher met expectations in **46 of 60 cases (76.7%)**. It found 22 of 36 expected policies, declined all 20 unsupported or restricted requests and asked for clarification on all four multi-topic questions.
-
-| Search method | Correct | Partial | Incorrect | Missed | Declined | Clarified |
-|---|---:|---:|---:|---:|---:|---:|
-| **Revised lexical** | **22** | **0** | **0** | **14** | **20** | **4** |
-| Original lexical | 14 | 0 | 0 | 23 | 20 | 3 |
-| MiniLM alone | 28 | 14 | 1 | 7 | 10 | 0 |
-| Full-precision hybrid | 20 | 3 | 0 | 16 | 18 | 3 |
-| 8-bit hybrid | 19 | 0 | 0 | 18 | 20 | 3 |
-| MiniLM with term checks | 15 | 0 | 0 | 22 | 20 | 3 |
-| MiniLM with natural language inference | 16 | 1 | 0 | 21 | 19 | 3 |
-
-</details>
+```sh
+uv run --locked --extra semantic python model_files.py
+FAQ_MODE=parallel uv run --locked --extra semantic uvicorn main:app
+```
 
 ## Run the tests
 
-Run both commands from the repository root. Each command uses a temporary action log.
+The default service uses lexical search. After downloading MiniLM, run the second command to test the parallel path. Both modes use temporary action logs.
 
 ```sh
 uv run --locked python -m pytest -q
-uv run --locked python -m benchmarks.compare
+FAQ_MODE=parallel uv run --locked --extra semantic python -m pytest -q
 ```
-
-- **Test suite.** All 174 tests passed in the audited checkout.
-- **Benchmark.** The second command runs 20 [service checks](benchmarks/service_checks.py) and scores the current checkout on all 336 FAQ cases. All 20 service checks passed. The JSON output includes totals by group and each question’s expected result, actual result and grade. Check the counts even if the command succeeds. Missed questions do not cause a nonzero exit code.
-
-The comparison tables include earlier runs of the [experimental methods](https://github.com/Prathmesh333/alcovia-tools/tree/experiment/minilm-nli). The command on `main` runs only the revised lexical matcher.
 
 Add `-k shared_family` to run the [shared booking test](tests/test_actions.py). It checks that both parents see the updated time, another family cannot change the booking and a reset restores the original schedule.
 
